@@ -11,9 +11,9 @@
 <meta name="claude:search" content="Globe terrestre 3D interactif qui affiche la météo mondiale en direct : jour et nuit, nuages, pluie, neige au sol, chutes de neige, températures et vents animés. On fait tourner la Terre, on touche un endroit pour voir sa météo du moment et ses prévisions, ou on cherche une ville. Style spatial sombre, proche d'une appli météo satellite.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#03060d;--ink:#eef4ff;--mute:#9aabc8;--glass:rgba(12,20,38,.72);--glass2:rgba(255,255,255,.07);--line:rgba(170,200,255,.14);--ice:#8fe3ff;--sun:#ffb54a;--rain:#4aa3ff;
+:root{--bg:#03060d;--ink:#eef4ff;--mute:#9aabc8;--glass:rgba(12,20,38,.72);--glass2:rgba(255,255,255,.07);--line:rgba(170,200,255,.14);--ice:#5ff2ff;--sun:#ffc21a;--rain:#3d8bff;--pink:#ff2d95;
  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Manrope,system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
@@ -21,6 +21,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .city{position:absolute;transform:translate(-50%,-130%);font-size:12px;font-weight:700;white-space:nowrap;padding:2px 7px;border-radius:999px;background:rgba(4,8,18,.6);color:#fff;border:1px solid rgba(255,255,255,.12)}
 .city b{color:var(--sun);font-weight:800;margin-left:3px}
+.city{border-radius:8px;font-weight:800}
 .city.st{border-color:rgba(255,255,255,.6);background:rgba(30,50,80,.7)}.city.st b{color:var(--ice)}
 .city.snow{border-color:var(--ice);background:rgba(40,110,160,.55)}.city.snow b{color:#fff}
 .glass{background:var(--glass);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border:1px solid var(--line)}
@@ -30,11 +31,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
 /* barre du haut */
 #top{position:fixed;top:calc(10px + var(--st));left:calc(10px + var(--sl));right:calc(10px + var(--sr));display:flex;gap:8px;align-items:center;z-index:5}
 #brand{flex:1;display:flex;flex-direction:column;justify-content:center;border-radius:18px;padding:8px 14px;min-height:52px}
-#brand h1{margin:0;font-size:17px;font-weight:800;line-height:1.15}
+#brand h1{margin:0;font:400 21px/1.05 Anton,Impact,sans-serif;letter-spacing:.03em;text-transform:uppercase;background:linear-gradient(90deg,#ff2d95,#ffc21a 55%,#5ff2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
 #clock{font-size:12px;color:var(--mute)}
 .ibtn{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;flex:none}
 .ibtn svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#progress{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,var(--ice),var(--sun));width:0;transition:width .3s;z-index:9}
+#progress{position:fixed;top:0;left:0;height:4px;background:linear-gradient(90deg,var(--pink),var(--sun),var(--ice));width:0;transition:width .3s;z-index:9}
 #toast{position:fixed;top:calc(72px + var(--st));left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:999px;font-size:13px;z-index:6;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 #toast:empty{display:none}
 
@@ -59,8 +60,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
 #chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:700;color:var(--mute)}
 .chip i{width:10px;height:10px;border-radius:50%;background:var(--c);opacity:.35}
-.chip[aria-pressed=true]{color:var(--ink);background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)}
-.chip[aria-pressed=true] i{opacity:1;box-shadow:0 0 8px var(--c)}
+.chip[aria-pressed=true]{color:#07101e;background:var(--c);border-color:transparent;box-shadow:0 0 14px color-mix(in srgb,var(--c) 60%,transparent)}
+.chip[aria-pressed=true] i{opacity:1;background:#07101e}
+#stylebtn{color:#fff;background:linear-gradient(90deg,#ff2d95,#ff7a1a);border-color:transparent}
 #snowbtn{border-color:rgba(143,227,255,.5);color:var(--ice)}
 
 /* fiche */
@@ -73,7 +75,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
 .place{font-size:22px;font-weight:800;line-height:1.15;padding-right:44px}
 .sub{color:var(--mute);font-size:13px;margin-top:2px}
 .now{display:flex;align-items:center;gap:14px;margin:12px 0 6px}
-.now .big{font-size:64px;font-weight:800;line-height:.95;letter-spacing:-.03em}
+.now .big{font:400 70px/.95 Anton,Impact,sans-serif;letter-spacing:.01em}
 .now .cond{font-weight:700;font-size:17px}
 .now .cond div{color:var(--mute);font-weight:500;font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -107,9 +109,13 @@ body.mapmode #map{display:block}body.mapmode #labels{display:none}
 #globeback{display:none}body.mapmode #globeback{display:grid}
 .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.45)!important;color:#bbb!important;margin-bottom:calc(64px + var(--sb))!important}
 .leaflet-control-attribution a{color:#ddd!important}
-.mb{transform:translate(-50%,-50%);display:inline-flex;flex-direction:column;align-items:center;padding:4px 10px;border-radius:14px;background:rgba(8,14,28,.78);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap;font-family:Manrope,sans-serif;color:#fff}
-.mb b{font-size:18px;font-weight:800;line-height:1.1}.mb span{font-size:11px;color:#c9d6ea}
-.mb.snow{border-color:#8fe3ff;background:rgba(30,90,140,.8)}
+.mb{transform:translate(-50%,-50%);display:inline-flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;font-family:Manrope,sans-serif;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
+.mb b{font:400 22px/1 Anton,Impact,sans-serif;padding:5px 9px 4px;border-radius:12px;border:2px solid rgba(255,255,255,.9);letter-spacing:.02em}
+.mb span{font-size:11px;font-weight:800;color:#fff;background:rgba(8,12,26,.8);padding:1px 7px;border-radius:999px}
+.mb span.eau{background:#0aa3e6}
+.mb.snow b{border-color:#8fe3ff;box-shadow:0 0 12px #8fe3ff}
+body:not([data-sty=sat]) .satl{filter:saturate(1.7) contrast(1.12) brightness(1.06)}
+.tile.water{background:rgba(10,163,230,.18)}
 @media(min-width:900px){
  #sheet{left:auto;right:calc(12px + var(--sr));top:calc(74px + var(--st));bottom:12px;width:400px;max-height:none;border-radius:22px;border-bottom:1px solid var(--line);transform:translateX(110%)}
  #grab{display:none}
@@ -203,17 +209,83 @@ const GIBS='https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WM
 const gibs=(layer,w,fmt,time)=>`${GIBS}&LAYERS=${layer}&WIDTH=${w}&HEIGHT=${w/2}&FORMAT=${fmt}${fmt==='image/png'?'&TRANSPARENT=TRUE':''}${time?'&TIME='+time:''}`;
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array([20,40,80,255]),1,1);t.needsUpdate=true;return t};
 const maxTex=Math.min(renderer.capabilities.maxTextureSize,4096);
+/* ---------- carte stylisée : altitude et profondeur (tuiles Terrarium, AWS) ---------- */
+const TERR='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+const HYPSO=[[-8000,[6,16,58]],[-5000,[10,38,120]],[-3000,[14,66,170]],[-1200,[20,104,214]],[-200,[28,150,236]],[-40,[40,200,245]],[-1,[90,232,246]],
+ [0,[46,196,96]],[150,[92,214,72]],[400,[178,222,70]],[800,[236,206,74]],[1300,[226,150,52]],[1900,[184,102,44]],[2600,[132,72,38]],[3400,[170,150,140]],[4300,[245,245,250]]];
+function hypso(e){if(e<=HYPSO[0][0])return HYPSO[0][1];for(let i=1;i<HYPSO.length;i++)if(e<=HYPSO[i][0]){const[a,ca]=HYPSO[i-1],[b,cb]=HYPSO[i],f=(e-a)/(b-a);return[ca[0]+(cb[0]-ca[0])*f,ca[1]+(cb[1]-ca[1])*f,ca[2]+(cb[2]-ca[2])*f]}return HYPSO[HYPSO.length-1][1]}
+const tileCache=new Map();
+function terrTile(z,x,y){
+ const n=1<<z;x=((x%n)+n)%n;const k=`${z}/${x}/${y}`;
+ if(!tileCache.has(k))tileCache.set(k,new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const x2=c.getContext('2d');x2.drawImage(i,0,0);const d=x2.getImageData(0,0,256,256).data,e=new Float32Array(65536);for(let j=0;j<65536;j++)e[j]=d[j*4]*256+d[j*4+1]+d[j*4+2]/256-32768;r(e)}catch(_){r(null)}};i.onerror=()=>r(null);i.src=`${TERR}${z}/${x}/${y}.png`}));
+ return tileCache.get(k);
+}
+/* colorise une grille d'altitudes avec ombrage du relief */
+function paintElev(el,W,H,out,mpp){
+ const p=out.data,k=1/Math.max(1,mpp);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const i=y*W+x,e=el[i],c=hypso(e);
+  const l=el[y*W+Math.max(0,x-1)],r=el[y*W+Math.min(W-1,x+1)],u=el[Math.max(0,y-1)*W+x],d=el[Math.min(H-1,y+1)*W+x];
+  let s=((l-r)+(u-d))*k*(e<0?.25:1.6);s=Math.max(-.45,Math.min(.45,s));
+  const m=1+s,o=i*4;p[o]=Math.min(255,c[0]*m);p[o+1]=Math.min(255,c[1]*m);p[o+2]=Math.min(255,c[2]*m);p[o+3]=255;
+ }
+}
+/* texture équirectangulaire stylisée pour une zone (ou le globe entier) */
+let elevGlobal=null;const EGW=1024,EGH=512;
+async function buildTerrain(B,W,H,z){
+ const n=1<<z,merc=la=>{la=Math.max(-85.05,Math.min(85.05,la));const s=Math.sin(la*D2R);return(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n*256};
+ const tx0=Math.floor((B.w+180)/360*n),tx1=Math.floor(((B.e+180)/360*n)-1e-9),ty0=Math.floor(merc(B.b)/256),ty1=Math.floor(merc(B.a)/256);
+ const tiles={};const jobs=[];
+ for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++)jobs.push(terrTile(z,tx,ty).then(e=>tiles[tx+','+ty]=e));
+ await Promise.all(jobs);
+ const el=new Float32Array(W*H);
+ for(let y=0;y<H;y++){const lat=B.b-(y+.5)/H*(B.b-B.a),my=merc(lat),ty=Math.floor(my/256),py=Math.min(255,Math.floor(my-ty*256));
+  for(let x=0;x<W;x++){const lon=B.w+(x+.5)/W*(B.e-B.w),mx=(lon+180)/360*n*256,tx=Math.floor(mx/256),px=Math.min(255,Math.floor(mx-tx*256));
+   const t=tiles[tx+','+ty];let e=t?t[py*256+px]:-3000;if(lat<-78)e=Math.max(e,2500);el[y*W+x]=e}}
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),img=x.createImageData(W,H);
+ const mpp=(B.e-B.w)/W*111000*Math.cos(((B.a+B.b)/2)*D2R)/30;
+ paintElev(el,W,H,img,Math.max(1,mpp));
+ /* banquise et glaciers polaires */
+ for(let y=0;y<H;y++){const lat=B.b-(y+.5)/H*(B.b-B.a);if(Math.abs(lat)<66)continue;for(let x2=0;x2<W;x2++){const i=y*W+x2,o=i*4;if(lat<-70||(lat>78&&el[i]<0)||(lat>60&&el[i]>0&&lat>72)){const v=lat<-70?245:228;img.data[o]=v-8;img.data[o+1]=v;img.data[o+2]=255}}}
+ x.putImageData(img,0,0);
+ const t=new THREE.CanvasTexture(c);t.anisotropy=4;return{tex:t,el,W,H};
+}
+async function buildGlobeTerrain(){
+ const r=await buildTerrain({a:-90,b:90,w:-180,e:180},2048,1024,3);
+ /* masque terre/mer réduit pour les températures */
+ elevGlobal=new Float32Array(EGW*EGH);for(let y=0;y<EGH;y++)for(let x=0;x<EGW;x++)elevGlobal[y*EGW+x]=r.el[(y*2)*2048+x*2];
+ return r.tex;
+}
+const isSeaG=(lat,lon)=>{if(!elevGlobal)return false;const x=Math.min(EGW-1,Math.floor((lon+180)/360*EGW)),y=Math.min(EGH-1,Math.floor((90-lat)/180*EGH));return elevGlobal[y*EGW+x]<0};
+
+/* calque Leaflet stylisé */
+function terrainLayer(){
+ return L_.GridLayer.extend({createTile(co,done){
+  const c=document.createElement('canvas');c.width=c.height=256;const z=Math.min(co.z,14),f=1<<(co.z-z),tx=Math.floor(co.x/f),ty=Math.floor(co.y/f),ox=(co.x-tx*f)*256/f,oy=(co.y-ty*f)*256/f;
+  terrTile(z,tx,ty).then(e=>{const ctx=c.getContext('2d'),img=ctx.createImageData(256,256);
+   if(e){const el=new Float32Array(65536);for(let y=0;y<256;y++)for(let x=0;x<256;x++)el[y*256+x]=e[Math.floor(oy+y/f)*256+Math.floor(ox+x/f)];
+    const lat=Math.atan(Math.sinh(Math.PI*(1-2*(co.y+.5)/(1<<co.z))))/D2R,mpp=40075000*Math.cos(lat*D2R)/(256*(1<<co.z));
+    paintElev(el,256,256,img,mpp/12);ctx.putImageData(img,0,0)}
+   done(null,c)});
+  return c}});
+}
+
+/* style : mixte (photo + couleurs vives), carte, satellite */
+let STY='mix';try{STY=localStorage.getItem('globeStyle')||'mix'}catch(_){}
+const STYMIX={mix:.5,carte:.92,sat:0},STYNAME={mix:'Cartoon réaliste',carte:'Carte vive',sat:'Satellite'};
+const mixU={value:0};let styReady=false;
 
 /* Terre : jour + nuit + crépuscule */
-const earthU={dayT:{value:blank()},nightT:{value:blank()},sunDir};
+const earthU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},mixA:mixU,sunDir};
 const earth=new THREE.Mesh(new THREE.SphereGeometry(1,128,96),new THREE.ShaderMaterial({uniforms:earthU,
  vertexShader:`varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D dayT,nightT;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;
- void main(){float d=dot(normalize(vN),sunDir);vec3 day=texture2D(dayT,vUv).rgb;vec3 night=texture2D(nightT,vUv).rgb;
+ fragmentShader:`uniform sampler2D dayT,nightT,styT;uniform float mixA;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;
+ void main(){float d=dot(normalize(vN),sunDir);vec3 sat=texture2D(dayT,vUv).rgb;vec3 g=vec3(dot(sat,vec3(.3,.59,.11)));sat=clamp(mix(g,sat,1.5)*1.1,0.,1.);vec3 day=mix(sat,texture2D(styT,vUv).rgb,mixA);vec3 night=texture2D(nightT,vUv).rgb;
  float k=smoothstep(-.1,.1,d);vec3 dc=day*(.3+.85*clamp(d*1.4+.25,0.,1.));
  vec3 nc=pow(night,vec3(1.6))*vec3(1.25,1.,.7)*1.6+day*.05;
  vec3 c=mix(nc,dc,k);c+=vec3(1.,.42,.15)*.22*(1.-smoothstep(0.,.14,abs(d)));gl_FragColor=vec4(c,1.);}`}));
 scene.add(earth);
+buildGlobeTerrain().then(t=>{earthU.styT.value=t;styReady=true;mixU.value=STYMIX[STY];if(L.temp.mesh.visible)drawTemp()}).catch(()=>{});
 loader.load(gibs('BlueMarble_ShadedRelief_Bathymetry',maxTex,'image/jpeg'),t=>{earthU.dayT.value=t},undefined,()=>status('Texture de la Terre indisponible.'));
 loader.load(gibs('VIIRS_Black_Marble',maxTex,'image/png'),t=>{earthU.nightT.value=t});
 
@@ -243,16 +315,16 @@ const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.hei
 
 
 /* ---------- interface des calques ---------- */
-const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#4aa3ff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#8fe3ff'],['temp','Températures',false,'#ff9a3c'],['wind','Vent',false,'#b8e6ff'],['cities','Villes',true,'#ffb54a']];
+const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['cities','Villes',true,'#ffc21a']];
 const layerState={};try{Object.assign(layerState,JSON.parse(localStorage.getItem('globeLayers')||'{}'))}catch(_){}
 for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
-$('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#8fe3ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="photobtn" style="display:none;--c:#7bd88f" aria-pressed="false"><i></i>Photo satellite</button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button>`;
+$('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])L[k].mesh.visible=isOn(k);
  flakes.visible=isOn('flakes');
  for(const k of ['temp','snow','rain','clouds'])FL[k].mesh.visible=frOn&&isOn(k)&&(k==='snow'||fg.ok);
- $('#hdbtn').setAttribute('aria-pressed',hdEnabled);$('#stbtn').style.display=frOn&&boxHasFrance()?'':'none';$('#photobtn').style.display=frOn?'':'none';
+ $('#hdbtn').setAttribute('aria-pressed',hdEnabled);$('#stbtn').style.display=frOn&&boxHasFrance()?'':'none';$('#stylename').textContent=STYNAME[STY];
  if(typeof applyMapLayers==='function')applyMapLayers();$('#labels').style.display=isOn('cities')?'':'none';
  for(const b of document.querySelectorAll('.chip[data-k]'))b.setAttribute('aria-pressed',layerState[b.dataset.k]);
  drawLegend();
@@ -261,13 +333,13 @@ function applyLayers(){
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip[data-k]');if(!b)return;layerState[b.dataset.k]=!layerState[b.dataset.k];applyLayers()});
 
 /* palette de températures */
-const TST=[[-40,[145,70,200]],[-25,[70,90,220]],[-10,[80,170,240]],[0,[200,240,255]],[10,[120,210,120]],[20,[250,220,80]],[30,[245,130,40]],[40,[200,30,40]]];
+const TST=[[-35,[120,0,255]],[-20,[60,70,255]],[-8,[0,170,255]],[0,[0,235,225]],[7,[40,240,110]],[14,[200,250,40]],[20,[255,222,0]],[26,[255,140,0]],[33,[255,40,60]],[42,[190,0,120]]];
 function tcol(t){if(t<=TST[0][0])return TST[0][1];for(let i=1;i<TST.length;i++)if(t<=TST[i][0]){const[a,ca]=TST[i-1],[b,cb]=TST[i],f=(t-a)/(b-a);return ca.map((v,j)=>v+(cb[j]-v)*f)}return TST[TST.length-1][1]}
 const tcss=t=>`rgb(${tcol(t).map(Math.round)})`;
-const TRAMP=`linear-gradient(90deg,${TST.map(([t,c])=>`rgb(${c}) ${(t+40)/80*100}%`).join(',')})`;
+const TRAMP=`linear-gradient(90deg,${TST.map(([t,c])=>`rgb(${c}) ${(t+35)/77*100}%`).join(',')})`;
 function drawLegend(){
  const parts=[];
- if(isOn('temp'))parts.push(`<div class="lg-t"><span>Température</span></div><div class="ramp" style="background:${TRAMP}"></div><div class="scale"><span>-40°</span><span>-20°</span><span>0°</span><span>20°</span><span>40°</span></div>`);
+ if(isOn('temp'))parts.push(`<div class="lg-t"><span>Température</span></div><div class="ramp" style="background:${TRAMP}"></div><div class="scale"><span>-35°</span><span>-15°</span><span>0°</span><span>15°</span><span>30°</span><span>42°</span></div><div class="scale"><span>Sur les océans : température de l'eau</span></div>`);
  else if(isOn('rain'))parts.push(`<div class="lg-t"><span>Pluie</span><span style="color:var(--mute)">satellite NASA</span></div><div class="ramp" style="background:linear-gradient(90deg,#3c78d8,#4fd14f,#ffe14a,#ff7a1a,#d01c8b)"></div><div class="scale"><span>faible</span><span>modérée</span><span>forte</span></div>`);
  else if(isOn('wind'))parts.push(`<div class="lg-t"><span>Vent</span></div><div class="scale"><span>Les traits suivent le vent : plus ils sont longs, plus il souffle fort</span></div>`);
  $('#legend').innerHTML=parts.join('');
@@ -305,6 +377,8 @@ function sample(f,lat,lon){
  const a=f[y0*NX+xa],b=f[y0*NX+x1],c=f[(y0+1)*NX+xa],d=f[(y0+1)*NX+x1];
  return (a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;
 }
+async function sstFetch(lats,lons){const out=[];for(let i=0;i<lats.length;i+=150){try{const r=await fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${lats.slice(i,i+150).join(',')}&longitude=${lons.slice(i,i+150).join(',')}&current=sea_surface_temperature`).then(r=>r.json());(Array.isArray(r)?r:[r]).forEach(x=>out.push(x&&x.current&&x.current.sea_surface_temperature!=null?x.current.sea_surface_temperature:NaN))}catch(_){for(let k=i;k<Math.min(lats.length,i+150);k++)out.push(NaN)}}return out}
+function sampleW(f,lat,lon,X,Y,x0f,y0f,sx,sy,wrap){let fx=(lon-x0f)/sx,fy=(lat-y0f)/sy;fy=Math.max(0,Math.min(Y-1.001,fy));if(!wrap)fx=Math.max(0,Math.min(X-1.001,fx));const x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,xa=((x0%X)+X)%X,xb=wrap?(xa+1)%X:Math.min(X-1,xa+1);let s=0,w=0;for(const[v,k]of[[f[y0*X+xa],(1-tx)*(1-ty)],[f[y0*X+xb],tx*(1-ty)],[f[(y0+1)*X+xa],(1-tx)*ty],[f[(y0+1)*X+xb],tx*ty]])if(!isNaN(v)){s+=v*k;w+=k}return w>.05?s/w:NaN}
 const CUR='temperature_2m,precipitation,snowfall,cloud_cover,wind_speed_10m,wind_direction_10m,weather_code';
 async function om(lats,lons,extra=''){
  const u=`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=${CUR}&forecast_days=1&timezone=GMT${extra}`;
@@ -319,6 +393,7 @@ async function loadGrid(){
    grid.T[j]=c.temperature_2m;grid.C[j]=c.cloud_cover;grid.P[j]=c.precipitation;grid.S[j]=c.snowfall;grid.W[j]=c.weather_code;
    grid.U[j]=-s*Math.sin(dir);grid.V[j]=-s*Math.cos(dir)});
  }
+ grid.SST=Float32Array.from(await sstFetch(pts.map(p=>p[0]),pts.map(p=>p[1])));
  grid.ok=true;
 }
 
@@ -339,8 +414,8 @@ function drawClouds(){
  cloudTex.x.putImageData(id,0,0);cloudTex.t.needsUpdate=true;L.clouds.u.tex.value=cloudTex.t;
 }
 function drawTemp(){
- const W=512,H=256,id=tempTex.x.createImageData(W,H),p=id.data;
- for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180;for(let x=0;x<W;x++){const c=tcol(sample(grid.T,lat,(x+.5)/W*360-180)),i=(y*W+x)*4;p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=150}}
+ if(!grid.ok)return;const W=1024,H=512;if(tempTex.c.width!==W){tempTex.c.width=W;tempTex.c.height=H}const id=tempTex.x.createImageData(W,H),p=id.data;
+ for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180;for(let x=0;x<W;x++){const lon=(x+.5)/W*360-180;let v=NaN;if(grid.SST&&isSeaG(lat,lon))v=sampleW(grid.SST,lat,lon,NX,NY,-180,LATS[0],STEP,STEP,true);if(isNaN(v))v=sample(grid.T,lat,lon);const c=tcol(v),i=(y*W+x)*4;p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=170}}
  tempTex.x.putImageData(id,0,0);tempTex.t.needsUpdate=true;L.temp.u.tex.value=tempTex.t;
 }
 function drawRainFallback(){
@@ -392,7 +467,7 @@ try{hdEnabled=localStorage.getItem('globeHD')!=='0'}catch(_){}
 const inFR=(la,lo)=>!!FR&&la>FR.a&&la<FR.b&&lo>FR.w&&lo<FR.e;
 const boxHasFrance=()=>!!FR&&FR.a<FRB.b&&FR.b>FRB.a&&FR.w<FRB.e&&FR.e>FRB.w;
 const frGeo=(r,B)=>new THREE.SphereGeometry(r,160,120,(B.w+180)/360*2*Math.PI,(B.e-B.w)/360*2*Math.PI,(90-B.b)*D2R,(B.b-B.a)*D2R);
-const frU={dayT:{value:blank()},nightT:{value:blank()},sunDir};
+const frMix={value:0};const frU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},mixA:frMix,sunDir};let frEl=null;
 const frEarthMat=new THREE.ShaderMaterial({uniforms:frU,vertexShader:earth.material.vertexShader,fragmentShader:earth.material.fragmentShader,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 const frEarth=new THREE.Mesh(new THREE.BufferGeometry(),frEarthMat);frEarth.visible=false;scene.add(frEarth);
 const FLR={temp:1.0035,snow:1.0045,rain:1.0065,clouds:1.0125},FLD={temp:.2,snow:.55,rain:.15,clouds:.82};
@@ -421,6 +496,7 @@ async function loadFRGrid(tok){
   const ch=pts.slice(i,i+120),res=await om(ch.map(p=>p[0]),ch.map(p=>p[1]),model);
   res.forEach((r,k)=>{const c=r.current,j=i+k;g.T[j]=c.temperature_2m;g.C[j]=c.cloud_cover;g.P[j]=c.precipitation;g.S[j]=c.snowfall;g.W[j]=c.weather_code});
  }
+ g.SST=Float32Array.from(await sstFetch(pts.map(p=>p[0]),pts.map(p=>p[1])));
  if(tok!==hdToken)return false;
  FLATS=lats;FLONS=lons;Object.assign(fg,g,{ok:true});progress(1);return true;
 }
@@ -429,7 +505,7 @@ function frCanvas(w,h,fn){const B=FR,t=canvasTex(w,h),id=t.x.createImageData(w,h
  t.x.putImageData(id,0,0);t.t.needsUpdate=true;return t.t}
 function drawFR(){
  const B=FR,H=Math.max(64,Math.round(512*(B.b-B.a)/(B.e-B.w))),sc=12/(B.e-B.w);
- FL.temp.u.tex.value=frCanvas(512,H,(la,lo,p,i)=>{const c=tcol(fsample(fg.T,la,lo));p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=150});
+ FL.temp.u.tex.value=frCanvas(1024,H*2,(la,lo,p,i)=>{let v=NaN;if(fg.SST&&seaAt(la,lo))v=sampleW(fg.SST,la,lo,FNX,FNY,FLONS[0],FLATS[0],FSX,FSY,false);if(isNaN(v))v=fsample(fg.T,la,lo);const c=tcol(v);p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=170});
  FL.clouds.u.tex.value=frCanvas(1024,H*2,(la,lo,p,i)=>{const c=fsample(fg.C,la,lo)/100,n=fbm(lo*1.6,la*1.6);let a=(c*1.15+(n-.5)*1.1)-.35;a=Math.max(0,Math.min(1,a*1.6));const g=235+n*20;p[i]=g;p[i+1]=g;p[i+2]=Math.min(255,g+8);p[i+3]=a*225});
  FL.rain.u.tex.value=frCanvas(512,H,(la,lo,p,i)=>{const v=fsample(fg.P,la,lo),s=fsample(fg.S,la,lo);if(s>.02){p[i]=200;p[i+1]=240;p[i+2]=255;p[i+3]=Math.min(230,60+s*300)}else if(v>.05){const k=Math.min(1,v/6);p[i]=60+k*190;p[i+1]=140+k*60*(1-k);p[i+2]=255-k*200;p[i+3]=Math.min(220,70+v*60)}});
 }
@@ -441,7 +517,10 @@ async function loadFRImagery(tok){
  const now=new Date(),solar=(now.getUTCHours()+((B.w+B.e)/2)/15+24)%24,day=ymd(new Date(now-(solar>=14?0:864e5)));
  const [relief,night,sat]=await Promise.all([ld(url('BlueMarble_ShadedRelief_Bathymetry','image/jpeg')),ld(url('VIIRS_Black_Marble','image/png')),ld(url('MODIS_Terra_CorrectedReflectance_TrueColor','image/jpeg',day))]);
  if(tok!==hdToken)return;
- frRelief=relief;frSat=sat;if(night)frU.nightT.value=night;setFRDay();
+ frRelief=relief;frSat=sat;if(night)frU.nightT.value=night;
+ const z=Math.max(3,Math.min(10,Math.round(Math.log2(W*360/((B.e-B.w)*256)))));
+ try{const tr=await buildTerrain(B,W,H,z);if(tok!==hdToken)return;frU.styT.value=tr.tex;frMix.value=STYMIX[STY];frEl={el:tr.el,W,H,B};if(fg.ok)drawFR()}catch(_){}
+ setFRDay();
  const s=canvasTex(W,H),urls=[];
  for(let d=3;d>=0;d--){const dd=ymd(new Date(Date.now()-d*864e5));urls.push(url('MODIS_Terra_NDSI_Snow_Cover','image/png',dd),url('MODIS_Aqua_NDSI_Snow_Cover','image/png',dd))}
  const imgs=await Promise.all(urls.map(loadImg));if(tok!==hdToken)return;
@@ -449,7 +528,8 @@ async function loadFRImagery(tok){
  try{const id=s.x.getImageData(0,0,W,H),p=id.data;for(let i=0;i<p.length;i+=4){if(p[i+3]>0&&p[i+2]>140&&p[i+2]>=p[i]){const a=p[i+3];p[i]=245;p[i+1]=250;p[i+2]=255;p[i+3]=a*.95}else p[i+3]=0}
   s.x.putImageData(id,0,0);s.t.needsUpdate=true;FL.snow.u.tex.value=s.t}catch(_){}
 }
-function setFRDay(){const t=frPhoto&&frSat?frSat:frRelief;if(t){frU.dayT.value=t;frEarth.visible=frOn}}
+function setFRDay(){const t=frRelief;if(t){frU.dayT.value=t;frEarth.visible=frOn}}
+function seaAt(la,lo){if(frEl&&frEl.B===FR){const B=frEl.B,x=Math.min(frEl.W-1,Math.max(0,Math.floor((lo-B.w)/(B.e-B.w)*frEl.W))),y=Math.min(frEl.H-1,Math.max(0,Math.floor((B.b-la)/(B.b-B.a)*frEl.H)));return frEl.el[y*frEl.W+x]<0}return isSeaG(la,lo)}
 
 /* villes françaises et stations de ski */
 const FRCITIES=[["Paris",48.86,2.35],["Lyon",45.76,4.84],["Marseille",43.3,5.37],["Toulouse",43.6,1.44],["Nice",43.7,7.27],["Nantes",47.22,-1.55],["Strasbourg",48.57,7.75],["Montpellier",43.61,3.88],["Bordeaux",44.84,-.58],["Lille",50.63,3.06],["Rennes",48.11,-1.68],["Reims",49.26,4.03],["Brest",48.39,-4.49],["Le Havre",49.49,.11],["Rouen",49.44,1.1],["Caen",49.18,-.37],["Tours",47.39,.69],["Orléans",47.9,1.9],["Dijon",47.32,5.04],["Besançon",47.24,6.02],["Grenoble",45.19,5.72],["Clermont-Ferrand",45.78,3.09],["Limoges",45.83,1.26],["Poitiers",46.58,.34],["La Rochelle",46.16,-1.15],["Biarritz",43.48,-1.56],["Pau",43.3,-.37],["Perpignan",42.7,2.9],["Ajaccio",41.93,8.74],["Bastia",42.7,9.45],["Metz",49.12,6.18],["Nancy",48.69,6.18],["Mulhouse",47.75,7.34],["Annecy",45.9,6.13],["Chambéry",45.56,5.92],["Avignon",43.95,4.81],["Toulon",43.12,5.93],["Brive",45.16,1.53],["Amiens",49.89,2.3],["Le Mans",48.0,.2],["Angers",47.47,-.55],["Cherbourg",49.64,-1.62],["Saint-Étienne",45.43,4.39],["Nîmes",43.84,4.36],["Carcassonne",43.21,2.35],["Troyes",48.3,4.08]];
@@ -482,7 +562,7 @@ function wantedBox(){
 }
 async function loadHD(B){
  const tok=++hdToken;hdLoading=true;
- FR={a:B.a,b:B.b,w:B.w,e:B.e};fg.ok=false;frRelief=frSat=null;
+ FR={a:B.a,b:B.b,w:B.w,e:B.e};fg.ok=false;frRelief=frSat=null;frEl=null;frMix.value=0;
  MB.value.set(FR.a,FR.b,FR.w,FR.e);
  frEarth.geometry.dispose();frEarth.geometry=frGeo(1.0006,FR);frEarth.visible=false;
  for(const k in FL){FL[k].mesh.geometry.dispose();FL[k].mesh.geometry=frGeo(FLR[k],FR);FL[k].u.tex.value=blank0}
@@ -515,6 +595,8 @@ function hdCheck(t){
 async function refreshFR(){if(FR&&!hdLoading){frPtsAt=0;loadHD(FR)}}
 
 /* ---------- zoom jusqu'à la rue (carte façon Plans) ---------- */
+let satLayer=null,terLayer=null;
+function applyMapStyle(){if(!map)return;document.body.dataset.sty=STY;if(STY==='sat'){map.removeLayer(terLayer)}else{terLayer.addTo(map);terLayer.setOpacity(STY==='carte'?.9:.42)}}
 let map=null,mapOn=false,radarLayer=null,mapBubbles=null,mapRefT=null;
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 async function radarTiles(){
@@ -525,7 +607,8 @@ const L_=window.L;
 function initMap(){
  if(map||!L_)return;
  map=L_.map('map',{zoomControl:false,attributionControl:true,worldCopyJump:true,minZoom:3,maxZoom:19,zoomSnap:.25});
- L_.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagerie Esri, Maxar, Earthstar'}).addTo(map);
+ satLayer=L_.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,className:'satl',attribution:'Imagerie Esri, Maxar · relief AWS Terrain Tiles'}).addTo(map);
+ terLayer=new(terrainLayer())({maxZoom:19,className:'terl',zIndex:2}).addTo(map);applyMapStyle();
  L_.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.8}).addTo(map);
  L_.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
  mapBubbles=L_.layerGroup().addTo(map);
@@ -539,12 +622,14 @@ async function mapWeather(){
  if(!mapOn)return;
  const b=map.getBounds(),z=map.getZoom(),nx=4,ny=5,lats=[],lons=[];
  const key=`${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${z}`;if(key===lastMW)return;lastMW=key;
- for(let i=0;i<ny;i++)for(let j=0;j<nx;j++){lats.push(+(b.getSouth()+(i+.5)/ny*(b.getNorth()-b.getSouth())).toFixed(3));lons.push(+(((b.getWest()+(j+.5)/nx*(b.getEast()-b.getWest()))+540)%360-180).toFixed(3))}
+ const hsh=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
+ for(let i=0;i<ny;i++)for(let j=0;j<(i%2?nx-1:nx);j++){const fx=(j+(i%2?1:.5)+(hsh(i,j)-.5)*.5)/nx,fy=(i+.5+(hsh(j,i)-.5)*.45)/ny;lats.push(+(b.getSouth()+fy*(b.getNorth()-b.getSouth())).toFixed(3));lons.push(+(((b.getWest()+fx*(b.getEast()-b.getWest()))+540)%360-180).toFixed(3))}
  try{const c=map.getCenter(),fr=isFrance(c.lat,c.lng);
-  const res=await om(lats,lons,fr?AROME:'');
+  const [res,sst]=await Promise.all([om(lats,lons,fr?AROME:''),sstFetch(lats,lons)]);
   if(!mapOn)return;mapBubbles.clearLayers();
   res.forEach((r,i)=>{const cu=r.current,sn=SNOWCODES.has(cu.weather_code)||cu.snowfall>0;
-   const html=`<div class="mb ${sn?'snow':''}"><b style="color:${tcss(cu.temperature_2m)}">${Math.round(cu.temperature_2m)}°</b><span>${esc(WMO[cu.weather_code]||'')}</span></div>`;
+   const t=cu.temperature_2m,col=tcol(t),dark=(col[0]*.3+col[1]*.59+col[2]*.11)>150,cond=sn?'Neige':cu.weather_code>=95?'Orage':cu.precipitation>0?'Pluie':cu.weather_code===45||cu.weather_code===48?'Brouillard':'',w=sst[i];
+   const html=`<div class="mb ${sn?'snow':''}"><b style="background:rgb(${col.map(Math.round)});color:${dark?'#08101e':'#fff'}">${Math.round(t)}°</b>${cond?`<span>${cond}</span>`:''}${!isNaN(w)?`<span class="eau">eau ${Math.round(w)}°</span>`:''}</div>`;
    L_.marker([lats[i],lons[i]],{icon:L_.divIcon({className:'',html,iconSize:null}),interactive:false}).addTo(mapBubbles)});
  }catch(_){}
 }
@@ -598,8 +683,9 @@ async function showPoint(lat,lon,name){
    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,snowfall,snow_depth,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl,is_day`+
    `&hourly=temperature_2m,precipitation,snowfall,weather_code,precipitation_probability`+
    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,sunrise,sunset&timezone=auto&forecast_days=7`+(isFrance(lat,lon)?'&models=meteofrance_seamless':'');
+  const mar=fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature,wave_height`).then(r=>r.json()).catch(()=>null);
   const [w,g]=await Promise.all([fetch(u).then(r=>r.json()),name?null:fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=fr`).then(r=>r.json()).catch(()=>null)]);
-  const c=w.current,d=w.daily,h=w.hourly;
+  const c=w.current,d=w.daily,h=w.hourly,mc=((await mar)||{}).current||{};
   const place=name||(g&&(g.city||g.locality||g.principalSubdivision||g.countryName))||'Océan ou zone isolée';
   const country=!name&&g&&g.countryName&&g.countryName!==place?g.countryName:'';
   const hm=s=>s?s.slice(11,16):'–';
@@ -621,6 +707,7 @@ async function showPoint(lat,lon,name){
   <div class="tiles">
    <div class="tile ${snowNow?'ice':''}"><small>Neige qui tombe</small><b>${c.snowfall} cm/h</b></div>
    <div class="tile ${c.snow_depth>0?'ice':''}"><small>Neige au sol</small><b>${c.snow_depth!=null?Math.round(c.snow_depth*100)+' cm':'–'}</b></div>
+   ${mc.sea_surface_temperature!=null?`<div class="tile water"><small>Eau de mer</small><b style="color:${tcss(mc.sea_surface_temperature)}">${Math.round(mc.sea_surface_temperature*10)/10}°</b></div>`:''}${mc.wave_height!=null?`<div class="tile water"><small>Vagues</small><b>${mc.wave_height} m</b></div>`:''}
    <div class="tile"><small>Pluie</small><b>${c.precipitation} mm/h</b></div>
    <div class="tile"><small>Vent ${dirName(c.wind_direction_10m)}</small><b>${Math.round(c.wind_speed_10m)} km/h</b></div>
    <div class="tile"><small>Rafales</small><b>${Math.round(c.wind_gusts_10m)} km/h</b></div>
@@ -700,7 +787,7 @@ setInterval(()=>{if(!document.hidden){refresh();refreshFR()}},36e5);
 $('#frbtn').addEventListener('click',()=>{if(mapOn)closeMap();flyTo(46.6,2.4,1.45)});
 $('#hdbtn').addEventListener('click',()=>{hdEnabled=!hdEnabled;try{localStorage.setItem('globeHD',hdEnabled?'1':'0')}catch(_){}if(!hdEnabled&&FR)clearHD();applyLayers();toast(hdEnabled?'Détail HD activé : zoome sur une région':'Détail HD désactivé',2500)});
 $('#globeback').addEventListener('click',()=>{closeMap();flyTo(v2ll(camera.position).lat,v2ll(camera.position).lon,2.4)});
-$('#photobtn').addEventListener('click',()=>{frPhoto=!frPhoto;$('#photobtn').setAttribute('aria-pressed',frPhoto);setFRDay();toast(frPhoto?(frSat?'Photo satellite MODIS du jour':'Photo satellite en chargement…'):'Relief',2500)});
+$('#stylebtn').addEventListener('click',()=>{STY={mix:'carte',carte:'sat',sat:'mix'}[STY];try{localStorage.setItem('globeStyle',STY)}catch(_){}if(styReady)mixU.value=STYMIX[STY];if(frEl)frMix.value=STYMIX[STY];applyLayers();if(typeof applyMapStyle==='function')applyMapStyle();toast('Style : '+STYNAME[STY],2000)});
 $('#stbtn').addEventListener('click',showStations);
 function showStations(){
  const rows=stData.length?[...stData].sort((a,b)=>b.depth-a.depth).map(s=>`<button class="snowrow" data-st="${esc(s.name)}">${esc(s.name)} <span>${s.depth} cm au sol · +${s.next} cm sur 3 j · ${Math.round(s.t)}°</span></button>`).join(''):'<div class="sub">Chargement des stations…</div>';
