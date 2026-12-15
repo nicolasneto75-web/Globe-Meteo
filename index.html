@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Météo Terre">
 <meta name="theme-color" content="#04070f">
 <title>Météo du globe en direct</title>
-<meta name="claude:search" content="Globe terrestre 3D interactif qui affiche la météo mondiale en direct : jour et nuit, nuages, pluie, neige au sol, chutes de neige, températures et vents animés. On fait tourner la Terre, on touche un endroit pour voir sa météo du moment et ses prévisions, ou on cherche une ville. Style spatial sombre, proche d'une appli météo satellite.">
+<meta name="claude:search" content="Globe terrestre 3D interactif qui affiche la météo mondiale en direct : jour et nuit, aurores boréales, champ magnétique, nuages, pluie, neige au sol, chutes de neige, températures et vents animés. On fait tourner la Terre, on touche un endroit pour voir sa météo du moment et ses prévisions, ou on cherche une ville. Style spatial sombre, proche d'une appli météo satellite.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -315,14 +315,15 @@ const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.hei
 
 
 /* ---------- interface des calques ---------- */
-const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['cities','Villes',true,'#ffc21a']];
+const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['cities','Villes',true,'#ffc21a'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
 const layerState={};try{Object.assign(layerState,JSON.parse(localStorage.getItem('globeLayers')||'{}'))}catch(_){}
 for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
-$('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button>`;
+$('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])L[k].mesh.visible=isOn(k);
  flakes.visible=isOn('flakes');
+ for(const m of auroraShells)m.visible=isOn('aurora');fieldGroup.visible=isOn('magnet');
  for(const k of ['temp','snow','rain','clouds'])FL[k].mesh.visible=frOn&&isOn(k)&&(k==='snow'||fg.ok);
  $('#hdbtn').setAttribute('aria-pressed',hdEnabled);$('#stbtn').style.display=frOn&&boxHasFrance()?'':'none';$('#stylename').textContent=STYNAME[STY];
  if(typeof applyMapLayers==='function')applyMapLayers();$('#labels').style.display=isOn('cities')?'':'none';
@@ -656,6 +657,102 @@ function mapCheck(t){
  if(d<1.065){const{lat,lon}=v2ll(camera.position);openMap(lat,lon,5.5)}
 }
 
+/* ---------- aurores (NOAA OVATION) et champ magnétique ---------- */
+const SWPC='https://services.swpc.noaa.gov/';
+const timeU={value:0};
+const aurTex=canvasTex(1024,512);
+const auroraShells=[1.012,1.022,1.034,1.048].map((r,k)=>{
+ const u={tex:{value:aurTex.t},sunDir,time:timeU,k:{value:k}};
+ const m=new THREE.Mesh(new THREE.SphereGeometry(r,128,96),new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  vertexShader:`varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform sampler2D tex;uniform vec3 sunDir;uniform float time,k;varying vec2 vUv;varying vec3 vN;
+  void main(){float a=texture2D(tex,vUv).a;if(a<.01)discard;
+   float night=1.-smoothstep(-.15,.12,dot(normalize(vN),sunDir));
+   float ray=.55+.45*sin(vUv.x*900.+time*1.7+k*1.3)*sin(vUv.x*230.-time*.9);
+   vec3 g=vec3(.15,1.,.45),p=vec3(.85,.25,1.),r=vec3(1.,.2,.35);
+   vec3 c=k<1.5?mix(g,vec3(.3,1.,.8),k*.4):mix(p,r,k-2.);
+   float f=a*(.25+.75*night)*(.55+.45*ray)*(1.-k*.18);
+   gl_FragColor=vec4(c*f*1.6,f);}`}));
+ scene.add(m);return m});
+let space={kp:null,speed:null,bz:null,dens:null,aurMax:0,time:null};
+function lastRow(j,keys){
+ if(!Array.isArray(j)||!j.length)return null;
+ if(Array.isArray(j[0])){const h=j[0];for(let i=j.length-1;i>0;i--){const o={};h.forEach((k,x)=>o[k]=j[i][x]);if(keys.every(k=>o[k]!=null&&o[k]!==''))return o}return null}
+ for(let i=j.length-1;i>=0;i--)if(keys.every(k=>j[i][k]!=null))return j[i];return null;
+}
+async function loadAurora(){
+ try{
+  const j=await fetch(SWPC+'json/ovation_aurora_latest.json').then(r=>r.json());
+  const g=new Float32Array(360*181);let mx=0;
+  for(const[lo,la,v]of j.coordinates){g[(la+90)*360+((lo%360)+360)%360]=v;if(v>mx)mx=v}
+  space.aurMax=mx;space.time=j['Observation Time']||j['Forecast Time']||null;
+  const W=1024,H=512,id=aurTex.x.createImageData(W,H),p=id.data;
+  for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180,fy=Math.max(0,Math.min(179.999,lat+90)),y0=Math.floor(fy),ty=fy-y0;
+   for(let x=0;x<W;x++){let lon=(x+.5)/W*360-180;if(lon<0)lon+=360;const x0=Math.floor(lon)%360,x1=(x0+1)%360,tx=lon-Math.floor(lon);
+    const v=(g[y0*360+x0]*(1-tx)+g[y0*360+x1]*tx)*(1-ty)+(g[(y0+1)*360+x0]*(1-tx)+g[(y0+1)*360+x1]*tx)*ty;
+    const i=(y*W+x)*4;p[i]=p[i+1]=p[i+2]=255;p[i+3]=Math.min(255,Math.max(0,(v-2)*9))}}
+  aurTex.x.putImageData(id,0,0);aurTex.t.needsUpdate=true;
+ }catch(_){}
+ try{const k=await fetch(SWPC+'products/noaa-planetary-k-index.json').then(r=>r.json());const o=lastRow(k,['Kp'])||lastRow(k,['kp_index'])||lastRow(k,['kp']);if(o)space.kp=+(o.Kp??o.kp_index??o.kp)}catch(_){}
+ try{const k=await fetch(SWPC+'products/solar-wind/plasma-1-day.json').then(r=>r.json());const o=lastRow(k,['speed','density']);if(o){space.speed=+o.speed;space.dens=+o.density}}catch(_){}
+ try{const k=await fetch(SWPC+'products/solar-wind/mag-1-day.json').then(r=>r.json());const o=lastRow(k,['bz_gsm']);if(o)space.bz=+o.bz_gsm}catch(_){}
+ updateField();
+ const kp=space.kp;$('#spacebtn').textContent=kp!=null?`Aurores · Kp ${kp.toFixed(1)}`:'Météo spatiale';
+}
+
+/* champ magnétique : dipôle incliné, comprimé côté Soleil, étiré côté nuit */
+const MAGPOLE={lat:80.8,lon:-72.6};
+const fieldGroup=new THREE.Group();scene.add(fieldGroup);
+const fieldMat=new THREE.LineBasicMaterial({color:0x7ad8ff,transparent:true,opacity:.35,blending:THREE.AdditiveBlending,depthWrite:false});
+const fieldMat2=new THREE.LineBasicMaterial({color:0xc77dff,transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false});
+const sparkGeo=new THREE.BufferGeometry(),sparkMat=new THREE.PointsMaterial({color:0xbff6ff,size:.018,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false});
+const sparks=new THREE.Points(sparkGeo,sparkMat);fieldGroup.add(sparks);
+let fieldLines=[];
+function updateField(){
+ for(const l of fieldGroup.children.filter(c=>c.isLine)){l.geometry.dispose();fieldGroup.remove(l)}
+ fieldLines=[];
+ const ax=ll2v(MAGPOLE.lat,MAGPOLE.lon).normalize(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),ax);
+ const sun=sunDir.value.clone(),pw=space.speed?Math.min(1.6,Math.max(.6,space.speed/420)):1,kp=space.kp??2;
+ const Ls=[1.35,1.7,2.2,2.9,3.8,5,6.5];
+ for(const Lv of Ls)for(let m=0;m<16;m++){
+  const ph=m/16*Math.PI*2,pts=[];
+  for(let i=0;i<=80;i++){const lam=-Math.acos(Math.sqrt(1/Lv))+i/80*2*Math.acos(Math.sqrt(1/Lv)),r=Lv*Math.cos(lam)**2;
+   const v=new THREE.Vector3(Math.cos(lam)*Math.cos(ph)*r,Math.sin(lam)*r,Math.cos(lam)*Math.sin(ph)*r).applyQuaternion(q);
+   const dn=v.clone().normalize().dot(sun),ext=Math.min(1,Lv/6);
+   v.multiplyScalar(dn>0?1-.28*dn*ext*pw:1+1.1*(-dn)*ext*pw);pts.push(v)}
+  const g=new THREE.BufferGeometry().setFromPoints(pts),line=new THREE.Line(g,Lv>3?fieldMat2:fieldMat);fieldGroup.add(line);fieldLines.push(pts);
+ }
+ fieldMat.opacity=.18+Math.min(.4,kp*.05);fieldMat2.opacity=.14+Math.min(.4,kp*.05);
+ sparkGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(fieldLines.length*2*3),3));
+}
+function stepField(t){
+ if(!fieldGroup.visible||!fieldLines.length)return;
+ const a=sparkGeo.attributes.position.array;let o=0;
+ fieldLines.forEach((pts,i)=>{for(let k=0;k<2;k++){const f=((t/6000+i*.137+k*.5)%1),p=pts[Math.floor(f*(pts.length-1))];a[o++]=p.x;a[o++]=p.y;a[o++]=p.z}});
+ sparkGeo.attributes.position.needsUpdate=true;
+}
+function kpText(kp){
+ if(kp==null)return'Indice indisponible pour le moment.';
+ if(kp>=8)return'Tempête géomagnétique extrême : aurores possibles jusqu\'en France, même au sud.';
+ if(kp>=7)return'Forte tempête : aurores possibles dans le nord de la France par ciel dégagé.';
+ if(kp>=6)return'Tempête modérée : aurores visibles en Écosse, au Danemark, parfois au nord de l\'Allemagne.';
+ if(kp>=5)return'Petite tempête : aurores dans le sud de la Scandinavie et en Écosse.';
+ if(kp>=3)return'Activité modérée : aurores en Islande, Laponie, nord du Canada et Alaska.';
+ return'Activité calme : aurores seulement près du cercle polaire.';
+}
+function showSpace(){
+ const s=space,bzTxt=s.bz==null?'–':`${s.bz.toFixed(1)} nT`,kpC=s.kp==null?'#9aabc8':s.kp>=7?'#ff2d95':s.kp>=5?'#ffc21a':s.kp>=4?'#b6ff3b':'#5ff2ff';
+ openSheet(`<div class="place">Aurores et champ magnétique</div><div class="sub">Données NOAA, centre de prévision de la météo spatiale</div>
+ <div class="now"><div class="big" style="color:${kpC}">Kp ${s.kp!=null?s.kp.toFixed(1):'–'}</div><div class="cond">${esc(kpText(s.kp))}</div></div>
+ <div class="tiles">
+  <div class="tile"><small>Vent solaire</small><b>${s.speed!=null?Math.round(s.speed)+' km/s':'–'}</b></div>
+  <div class="tile"><small>Densité</small><b>${s.dens!=null?s.dens.toFixed(1)+' p/cm³':'–'}</b></div>
+  <div class="tile ${s.bz!=null&&s.bz<-5?'ice':''}"><small>Champ Bz</small><b>${bzTxt}</b></div>
+  <div class="tile"><small>Probabilité max</small><b>${s.aurMax?Math.round(s.aurMax)+' %':'–'}</b></div>
+ </div>
+ <div class="note">Les voiles verts et violets autour des pôles sont la prévision OVATION de la NOAA pour les 30 à 90 prochaines minutes : plus c'est lumineux, plus les aurores sont probables. Les lignes bleues et violettes montrent le champ magnétique terrestre (modèle de dipôle incliné, pôle nord magnétique vers 81° N, 73° O), comprimé côté Soleil et étiré en queue côté nuit selon la vitesse du vent solaire. Un Bz négatif (vers le sud) favorise les aurores.</div>`);
+}
+
 /* ---------- fiche (bas d'écran / panneau) ---------- */
 const sheet=$('#sheet'),body=$('#sheetbody');
 function openSheet(html){body.innerHTML=html;body.scrollTop=0;sheet.classList.add('on')}
@@ -789,6 +886,8 @@ $('#hdbtn').addEventListener('click',()=>{hdEnabled=!hdEnabled;try{localStorage.
 $('#globeback').addEventListener('click',()=>{closeMap();flyTo(v2ll(camera.position).lat,v2ll(camera.position).lon,2.4)});
 $('#stylebtn').addEventListener('click',()=>{STY={mix:'carte',carte:'sat',sat:'mix'}[STY];try{localStorage.setItem('globeStyle',STY)}catch(_){}if(styReady)mixU.value=STYMIX[STY];if(frEl)frMix.value=STYMIX[STY];applyLayers();if(typeof applyMapStyle==='function')applyMapStyle();toast('Style : '+STYNAME[STY],2000)});
 $('#stbtn').addEventListener('click',showStations);
+$('#spacebtn').addEventListener('click',showSpace);
+loadAurora();setInterval(()=>{if(!document.hidden)loadAurora()},6e5);
 function showStations(){
  const rows=stData.length?[...stData].sort((a,b)=>b.depth-a.depth).map(s=>`<button class="snowrow" data-st="${esc(s.name)}">${esc(s.name)} <span>${s.depth} cm au sol · +${s.next} cm sur 3 j · ${Math.round(s.t)}°</span></button>`).join(''):'<div class="sub">Chargement des stations…</div>';
  openSheet(`<div class="place">Neige dans les stations</div><div class="sub">Modèle Météo-France, à l'altitude de chaque station</div><h3>Neige au sol, neige attendue sur 3 jours, température</h3>${rows}<div class="note">Estimations du modèle, pas des relevés officiels des stations.</div>`);
@@ -802,9 +901,10 @@ function frame(t){
  requestAnimationFrame(frame);
  if(t-lastSun>1000){lastSun=t;const now=new Date(),s=subsolar(now);sunDir.value.copy(ll2v(s.lat,s.lon));
   $('#clock').textContent=now.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+now.toLocaleTimeString('fr-FR')}
+ timeU.value=t/1000;
  if(fly)fly(t);
  if(mapOn){return}
- hdCheck(t);mapCheck(t);
+ hdCheck(t);mapCheck(t);stepField(t);
  controls.rotateSpeed=Math.min(.5,Math.max(.05,(camera.position.length()-1)*.35));
  controls.update();
  if(grid.ok&&L.wind.mesh.visible)stepWind();
