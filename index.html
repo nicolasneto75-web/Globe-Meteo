@@ -22,6 +22,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .city{position:absolute;transform:translate(-50%,-130%);font-size:12px;font-weight:700;white-space:nowrap;padding:2px 7px;border-radius:999px;background:rgba(4,8,18,.6);color:#fff;border:1px solid rgba(255,255,255,.12)}
 .city b{color:var(--sun);font-weight:800;margin-left:3px}
 .city{border-radius:8px;font-weight:800}
+.city.r1{font-size:14px;padding:3px 9px;background:rgba(10,14,30,.78);border-color:rgba(255,255,255,.35)}.city.r1 b{font-size:15px}
+.city.r3{font-size:11px;opacity:.92}
+.city::after{content:'';position:absolute;left:50%;bottom:-7px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#fff;box-shadow:0 0 6px #fff}
 .city.st{border-color:rgba(255,255,255,.6);background:rgba(30,50,80,.7)}.city.st b{color:var(--ice)}
 .city.snow{border-color:var(--ice);background:rgba(40,110,160,.55)}.city.snow b{color:#fff}
 .glass{background:var(--glass);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border:1px solid var(--line)}
@@ -113,6 +116,10 @@ body.mapmode #map{display:block}body.mapmode #labels{display:none}
 .mb b{font:400 22px/1 Anton,Impact,sans-serif;padding:5px 9px 4px;border-radius:12px;border:2px solid rgba(255,255,255,.9);letter-spacing:.02em}
 .mb span{font-size:11px;font-weight:800;color:#fff;background:rgba(8,12,26,.8);padding:1px 7px;border-radius:999px}
 .mb span.eau{background:#0aa3e6}
+.mb em{font-style:normal;font-weight:800;font-size:12px;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000}
+.mb.named b{font-size:26px;border-width:3px}
+.mb:not(.named){opacity:.88}.mb:not(.named) b{font-size:18px}
+.urbl{mix-blend-mode:screen;filter:hue-rotate(250deg) saturate(1.6)}
 .mb.snow b{border-color:#8fe3ff;box-shadow:0 0 12px #8fe3ff}
 body:not([data-sty=sat]) .satl{filter:saturate(1.7) contrast(1.12) brightness(1.06)}
 .tile.water{background:rgba(10,163,230,.18)}
@@ -221,13 +228,16 @@ function terrTile(z,x,y){
  return tileCache.get(k);
 }
 /* colorise une grille d'altitudes avec ombrage du relief */
-function paintElev(el,W,H,out,mpp){
- const p=out.data,k=1/Math.max(1,mpp);
+function paintElev(el,W,H,out,mpp,aux,shadeOnly){
+ const p=out.data,k=1/Math.max(1,mpp),q=aux&&aux.data;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const i=y*W+x,e=el[i],c=hypso(e);
   const l=el[y*W+Math.max(0,x-1)],r=el[y*W+Math.min(W-1,x+1)],u=el[Math.max(0,y-1)*W+x],d=el[Math.min(H-1,y+1)*W+x];
   let s=((l-r)+(u-d))*k*(e<0?.25:1.6);s=Math.max(-.45,Math.min(.45,s));
-  const m=1+s,o=i*4;p[o]=Math.min(255,c[0]*m);p[o+1]=Math.min(255,c[1]*m);p[o+2]=Math.min(255,c[2]*m);p[o+3]=255;
+  const m=1+s,o=i*4;
+  if(q){q[o]=m*127.5;q[o+1]=e>0?Math.min(255,e/5000*255):0;q[o+2]=e<0?Math.min(255,20+(-e)/8000*235):0;q[o+3]=255}
+  if(shadeOnly){if(e<0){p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=e<-5?120:60}else if(s<0){p[o]=p[o+1]=0;p[o+2]=20;p[o+3]=Math.min(255,-s*420)}else{p[o]=255;p[o+1]=250;p[o+2]=235;p[o+3]=Math.min(255,s*200)}continue}
+  p[o]=Math.min(255,c[0]*m);p[o+1]=Math.min(255,c[1]*m);p[o+2]=Math.min(255,c[2]*m);p[o+3]=255;
  }
 }
 /* texture équirectangulaire stylisée pour une zone (ou le globe entier) */
@@ -243,18 +253,19 @@ async function buildTerrain(B,W,H,z){
   for(let x=0;x<W;x++){const lon=B.w+(x+.5)/W*(B.e-B.w),mx=(lon+180)/360*n*256,tx=Math.floor(mx/256),px=Math.min(255,Math.floor(mx-tx*256));
    const t=tiles[tx+','+ty];let e=t?t[py*256+px]:-3000;if(lat<-78)e=Math.max(e,2500);el[y*W+x]=e}}
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),img=x.createImageData(W,H);
+ const c2=document.createElement('canvas');c2.width=W;c2.height=H;const x2c=c2.getContext('2d'),aux=x2c.createImageData(W,H);
  const mpp=(B.e-B.w)/W*111000*Math.cos(((B.a+B.b)/2)*D2R)/30;
- paintElev(el,W,H,img,Math.max(1,mpp));
+ paintElev(el,W,H,img,Math.max(1,mpp),aux);x2c.putImageData(aux,0,0);
  /* banquise et glaciers polaires */
  for(let y=0;y<H;y++){const lat=B.b-(y+.5)/H*(B.b-B.a);if(Math.abs(lat)<66)continue;for(let x2=0;x2<W;x2++){const i=y*W+x2,o=i*4;if(lat<-70||(lat>78&&el[i]<0)||(lat>60&&el[i]>0&&lat>72)){const v=lat<-70?245:228;img.data[o]=v-8;img.data[o+1]=v;img.data[o+2]=255}}}
  x.putImageData(img,0,0);
- const t=new THREE.CanvasTexture(c);t.anisotropy=4;return{tex:t,el,W,H};
+ const t=new THREE.CanvasTexture(c);t.anisotropy=4;const ta=new THREE.CanvasTexture(c2);ta.anisotropy=4;return{tex:t,aux:ta,el,W,H};
 }
 async function buildGlobeTerrain(){
  const r=await buildTerrain({a:-90,b:90,w:-180,e:180},2048,1024,3);
  /* masque terre/mer réduit pour les températures */
  elevGlobal=new Float32Array(EGW*EGH);for(let y=0;y<EGH;y++)for(let x=0;x<EGW;x++)elevGlobal[y*EGW+x]=r.el[(y*2)*2048+x*2];
- return r.tex;
+ return r;
 }
 const isSeaG=(lat,lon)=>{if(!elevGlobal)return false;const x=Math.min(EGW-1,Math.floor((lon+180)/360*EGW)),y=Math.min(EGH-1,Math.floor((90-lat)/180*EGH));return elevGlobal[y*EGW+x]<0};
 
@@ -265,27 +276,41 @@ function terrainLayer(){
   terrTile(z,tx,ty).then(e=>{const ctx=c.getContext('2d'),img=ctx.createImageData(256,256);
    if(e){const el=new Float32Array(65536);for(let y=0;y<256;y++)for(let x=0;x<256;x++)el[y*256+x]=e[Math.floor(oy+y/f)*256+Math.floor(ox+x/f)];
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(co.y+.5)/(1<<co.z))))/D2R,mpp=40075000*Math.cos(lat*D2R)/(256*(1<<co.z));
-    paintElev(el,256,256,img,mpp/12);ctx.putImageData(img,0,0)}
+    paintElev(el,256,256,img,mpp/12,null,STY==='mix');ctx.putImageData(img,0,0)}
    done(null,c)});
   return c}});
 }
 
 /* style : mixte (photo + couleurs vives), carte, satellite */
 let STY='mix';try{STY=localStorage.getItem('globeStyle')||'mix'}catch(_){}
-const STYMIX={mix:.5,carte:.92,sat:0},STYNAME={mix:'Cartoon réaliste',carte:'Carte vive',sat:'Satellite'};
-const mixU={value:0};let styReady=false;
+const STYMIX={mix:1,carte:2,sat:0},STYNAME={mix:'Cartoon réaliste',carte:'Carte vive',sat:'Satellite'};
+const mixU={value:0};let styReady=false;const sstOnU={value:1};
+const SSTR=[[-2,[0,40,255]],[6,[0,130,255]],[13,[90,200,255]],[18,[255,235,150]],[23,[255,150,40]],[28,[255,45,30]],[32,[200,0,70]]];
+function sstcol(t){if(t<=SSTR[0][0])return SSTR[0][1];for(let i=1;i<SSTR.length;i++)if(t<=SSTR[i][0]){const[a,ca]=SSTR[i-1],[b,cb]=SSTR[i],f=(t-a)/(b-a);return ca.map((v,j)=>v+(cb[j]-v)*f)}return SSTR[SSTR.length-1][1]}
+function sstTexture(f,W,H,B,sampler){const t=canvasTex(W,H),id=t.x.createImageData(W,H),p=id.data;for(let y=0;y<H;y++){const la=B.b-(y+.5)/H*(B.b-B.a);for(let x=0;x<W;x++){const lo=B.w+(x+.5)/W*(B.e-B.w),v=sampler(la,lo),i=(y*W+x)*4;if(!isNaN(v)){const c=sstcol(v);p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=255}}}t.x.putImageData(id,0,0);t.t.needsUpdate=true;return t.t}
 
 /* Terre : jour + nuit + crépuscule */
-const earthU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},mixA:mixU,sunDir};
+const blankA=()=>{const t=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);t.needsUpdate=true;return t};
+const earthU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:mixU,sunDir};
 const earth=new THREE.Mesh(new THREE.SphereGeometry(1,128,96),new THREE.ShaderMaterial({uniforms:earthU,
  vertexShader:`varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D dayT,nightT,styT;uniform float mixA;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;
- void main(){float d=dot(normalize(vN),sunDir);vec3 sat=texture2D(dayT,vUv).rgb;vec3 g=vec3(dot(sat,vec3(.3,.59,.11)));sat=clamp(mix(g,sat,1.5)*1.1,0.,1.);vec3 day=mix(sat,texture2D(styT,vUv).rgb,mixA);vec3 night=texture2D(nightT,vUv).rgb;
+ fragmentShader:`uniform sampler2D dayT,nightT,styT,auxT,sstT;uniform float mixA,auxOk,sstOn;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;
+ void main(){float d=dot(normalize(vN),sunDir);vec3 raw=texture2D(dayT,vUv).rgb;vec3 g=vec3(dot(raw,vec3(.3,.59,.11)));vec3 viv=clamp(mix(g,raw,1.55)*1.1,0.,1.);
+ vec3 night=texture2D(nightT,vUv).rgb;vec4 ax=texture2D(auxT,vUv);float sea=auxOk*step(.06,ax.b);float shade=mix(1.,ax.r*2.,auxOk);float el=ax.g*5000.;float dep=clamp((ax.b-.078)/.92,0.,1.);
+ float urb=smoothstep(.16,.55,dot(night,vec3(.3,.59,.11)))*(1.-sea);
+ vec3 land=viv*mix(1.,shade,.9);float snowy=smoothstep(.6,.85,g.r);
+ land=mix(land,vec3(.6,.4,.24)*shade,smoothstep(1100.,2800.,el)*.4*(1.-snowy)*auxOk);
+ land=mix(land,vec3(.82,.76,.9)*shade,urb*.55);
+ vec3 seaC=mix(vec3(.2,.88,.9),vec3(.05,.45,.88),smoothstep(0.,.025,dep));seaC=mix(seaC,vec3(.02,.08,.3),smoothstep(.025,.6,dep));seaC=mix(seaC,viv,.15);
+ vec4 st=texture2D(sstT,vUv);float sw=sstOn*st.a*.5;
+ vec3 real=mix(land,mix(seaC,st.rgb*mix(1.,.55,smoothstep(.1,.6,dep)),sw),sea);
+ vec3 cart=texture2D(styT,vUv).rgb;cart=mix(cart,mix(cart,st.rgb,sw),sea);
+ vec3 day=mixA<.5?raw:mixA<1.5?real:cart;
  float k=smoothstep(-.1,.1,d);vec3 dc=day*(.3+.85*clamp(d*1.4+.25,0.,1.));
  vec3 nc=pow(night,vec3(1.6))*vec3(1.25,1.,.7)*1.6+day*.05;
  vec3 c=mix(nc,dc,k);c+=vec3(1.,.42,.15)*.22*(1.-smoothstep(0.,.14,abs(d)));gl_FragColor=vec4(c,1.);}`}));
 scene.add(earth);
-buildGlobeTerrain().then(t=>{earthU.styT.value=t;styReady=true;mixU.value=STYMIX[STY];if(L.temp.mesh.visible)drawTemp()}).catch(()=>{});
+buildGlobeTerrain().then(r=>{earthU.styT.value=r.tex;earthU.auxT.value=r.aux;earthU.auxOk.value=1;styReady=true;mixU.value=STYMIX[STY];if(L.temp.mesh.visible)drawTemp()}).catch(()=>{});
 loader.load(gibs('BlueMarble_ShadedRelief_Bathymetry',maxTex,'image/jpeg'),t=>{earthU.dayT.value=t},undefined,()=>status('Texture de la Terre indisponible.'));
 loader.load(gibs('VIIRS_Black_Marble',maxTex,'image/png'),t=>{earthU.nightT.value=t});
 
@@ -315,7 +340,7 @@ const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.hei
 
 
 /* ---------- interface des calques ---------- */
-const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['cities','Villes',true,'#ffc21a'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
+const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
 const layerState={};try{Object.assign(layerState,JSON.parse(localStorage.getItem('globeLayers')||'{}'))}catch(_){}
 for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
 $('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
@@ -323,7 +348,7 @@ const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])L[k].mesh.visible=isOn(k);
  flakes.visible=isOn('flakes');
- for(const m of auroraShells)m.visible=isOn('aurora');fieldGroup.visible=isOn('magnet');
+ for(const m of auroraShells)m.visible=isOn('aurora');sstOnU.value=isOn('sst')?1:0;fieldGroup.visible=isOn('magnet');
  for(const k of ['temp','snow','rain','clouds'])FL[k].mesh.visible=frOn&&isOn(k)&&(k==='snow'||fg.ok);
  $('#hdbtn').setAttribute('aria-pressed',hdEnabled);$('#stbtn').style.display=frOn&&boxHasFrance()?'':'none';$('#stylename').textContent=STYNAME[STY];
  if(typeof applyMapLayers==='function')applyMapLayers();$('#labels').style.display=isOn('cities')?'':'none';
@@ -343,6 +368,7 @@ function drawLegend(){
  if(isOn('temp'))parts.push(`<div class="lg-t"><span>Température</span></div><div class="ramp" style="background:${TRAMP}"></div><div class="scale"><span>-35°</span><span>-15°</span><span>0°</span><span>15°</span><span>30°</span><span>42°</span></div><div class="scale"><span>Sur les océans : température de l'eau</span></div>`);
  else if(isOn('rain'))parts.push(`<div class="lg-t"><span>Pluie</span><span style="color:var(--mute)">satellite NASA</span></div><div class="ramp" style="background:linear-gradient(90deg,#3c78d8,#4fd14f,#ffe14a,#ff7a1a,#d01c8b)"></div><div class="scale"><span>faible</span><span>modérée</span><span>forte</span></div>`);
  else if(isOn('wind'))parts.push(`<div class="lg-t"><span>Vent</span></div><div class="scale"><span>Les traits suivent le vent : plus ils sont longs, plus il souffle fort</span></div>`);
+ if(isOn('sst'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Eau de mer</span><span style="color:var(--mute)">bleu froid, rouge chaud</span></div><div class="ramp" style="background:linear-gradient(90deg,${SSTR.map(([t,c])=>`rgb(${c.map(Math.round)}) ${(t+2)/34*100}%`).join(',')})"></div><div class="scale"><span>-2°</span><span>13°</span><span>23°</span><span>32°</span></div>`);
  $('#legend').innerHTML=parts.join('');
 }
 
@@ -452,11 +478,13 @@ function setFlakes(list){const p=[];for(const[la,lo]of list){const v=ll2v(la,lo,
 
 /* ---------- villes ---------- */
 const CITIES=[["Paris",48.86,2.35],["Lyon",45.76,4.84],["Marseille",43.3,5.37],["Chamonix",45.92,6.87],["Londres",51.51,-.13],["Madrid",40.42,-3.7],["Rome",41.9,12.5],["Berlin",52.52,13.4],["Zurich",47.37,8.54],["Oslo",59.91,10.75],["Stockholm",59.33,18.07],["Helsinki",60.17,24.94],["Reykjavik",64.15,-21.94],["Moscou",55.76,37.62],["Istanbul",41.01,28.98],["Le Caire",30.04,31.24],["Casablanca",33.57,-7.59],["Dakar",14.72,-17.47],["Lagos",6.52,3.38],["Kinshasa",-4.32,15.31],["Nairobi",-1.29,36.82],["Addis-Abeba",9.03,38.74],["Johannesburg",-26.2,28.05],["Le Cap",-33.92,18.42],["Dubaï",25.2,55.27],["Téhéran",35.69,51.39],["Delhi",28.61,77.21],["Mumbai",19.08,72.88],["Bangkok",13.76,100.5],["Singapour",1.35,103.82],["Jakarta",-6.21,106.85],["Pékin",39.9,116.41],["Shanghai",31.23,121.47],["Hong Kong",22.32,114.17],["Séoul",37.57,126.98],["Tokyo",35.68,139.69],["Sapporo",43.06,141.35],["Oulan-Bator",47.89,106.91],["Novossibirsk",55.03,82.92],["Iakoutsk",62.03,129.73],["Sydney",-33.87,151.21],["Perth",-31.95,115.86],["Auckland",-36.85,174.76],["Anchorage",61.22,-149.9],["Vancouver",49.28,-123.12],["Los Angeles",34.05,-118.24],["Denver",39.74,-104.99],["Chicago",41.88,-87.63],["Toronto",43.65,-79.38],["Montréal",45.5,-73.57],["Québec",46.81,-71.21],["New York",40.71,-74.01],["Miami",25.76,-80.19],["Mexico",19.43,-99.13],["La Havane",23.11,-82.37],["Bogota",4.71,-74.07],["Lima",-12.05,-77.04],["São Paulo",-23.55,-46.63],["Buenos Aires",-34.6,-58.38],["Santiago",-33.45,-70.67],["Ushuaïa",-54.8,-68.3],["Nuuk",64.18,-51.69],["Fort-de-France",14.6,-61.07],["Saint-Denis (Réunion)",-20.88,55.45],["Nouméa",-22.28,166.46]];
-const cityEls=CITIES.map(([n,la,lo])=>{const e=document.createElement('div');e.className='city';e.textContent=n;$('#labels').appendChild(e);return{e,p:ll2v(la,lo,1.01),n,la,lo}});
+const BIG=new Set(['Paris','Londres','Moscou','Istanbul','Le Caire','Lagos','Kinshasa','Delhi','Mumbai','Bangkok','Jakarta','Pékin','Shanghai','Tokyo','Séoul','Sydney','New York','Los Angeles','Mexico','São Paulo','Buenos Aires','Johannesburg','Dubaï','Téhéran','Madrid','Rome','Berlin','Chicago','Toronto','Lima','Bogota','Singapour','Hong Kong','Nairobi','Manille']);
+const FRBIG=new Set(['Lyon','Marseille','Toulouse','Nice','Nantes','Strasbourg','Montpellier','Bordeaux','Lille','Rennes']);
+const cityEls=CITIES.map(([n,la,lo])=>{const r=BIG.has(n)?1:2,e=document.createElement('div');e.className='city r'+r;e.textContent=n;$('#labels').appendChild(e);return{e,p:ll2v(la,lo,1.01),n,la,lo,r}});
 async function loadCities(){
  const res=await om(CITIES.map(c=>c[1]),CITIES.map(c=>c[2]));
  return res.map((r,i)=>{const c=r.current,el=cityEls[i],snowing=SNOWCODES.has(c.weather_code)||c.snowfall>0;
-  el.e.innerHTML=`${esc(el.n)} <b>${Math.round(c.temperature_2m)}°</b>`;el.e.classList.toggle('snow',snowing);
+  el.w=0;el.e.innerHTML=`${esc(el.n)} <b>${Math.round(c.temperature_2m)}°</b>`;el.e.classList.toggle('snow',snowing);
   return{name:el.n,lat:el.la,lon:el.lo,t:c.temperature_2m,sf:c.snowfall,code:c.weather_code,snowing}});
 }
 
@@ -468,7 +496,7 @@ try{hdEnabled=localStorage.getItem('globeHD')!=='0'}catch(_){}
 const inFR=(la,lo)=>!!FR&&la>FR.a&&la<FR.b&&lo>FR.w&&lo<FR.e;
 const boxHasFrance=()=>!!FR&&FR.a<FRB.b&&FR.b>FRB.a&&FR.w<FRB.e&&FR.e>FRB.w;
 const frGeo=(r,B)=>new THREE.SphereGeometry(r,160,120,(B.w+180)/360*2*Math.PI,(B.e-B.w)/360*2*Math.PI,(90-B.b)*D2R,(B.b-B.a)*D2R);
-const frMix={value:0};const frU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},mixA:frMix,sunDir};let frEl=null;
+const frMix={value:0};const frU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:frMix,sunDir};let frEl=null;
 const frEarthMat=new THREE.ShaderMaterial({uniforms:frU,vertexShader:earth.material.vertexShader,fragmentShader:earth.material.fragmentShader,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 const frEarth=new THREE.Mesh(new THREE.BufferGeometry(),frEarthMat);frEarth.visible=false;scene.add(frEarth);
 const FLR={temp:1.0035,snow:1.0045,rain:1.0065,clouds:1.0125},FLD={temp:.2,snow:.55,rain:.15,clouds:.82};
@@ -505,6 +533,7 @@ function frCanvas(w,h,fn){const B=FR,t=canvasTex(w,h),id=t.x.createImageData(w,h
  for(let y=0;y<h;y++){const lat=B.b-(y+.5)/h*(B.b-B.a);for(let x=0;x<w;x++){const lon=B.w+(x+.5)/w*(B.e-B.w);fn(lat,lon,p,(y*w+x)*4)}}
  t.x.putImageData(id,0,0);t.t.needsUpdate=true;return t.t}
 function drawFR(){
+ if(fg.SST)frU.sstT.value=sstTexture(fg.SST,256,Math.max(32,Math.round(256*(FR.b-FR.a)/(FR.e-FR.w))),FR,(la,lo)=>sampleW(fg.SST,la,lo,FNX,FNY,FLONS[0],FLATS[0],FSX,FSY,false));
  const B=FR,H=Math.max(64,Math.round(512*(B.b-B.a)/(B.e-B.w))),sc=12/(B.e-B.w);
  FL.temp.u.tex.value=frCanvas(1024,H*2,(la,lo,p,i)=>{let v=NaN;if(fg.SST&&seaAt(la,lo))v=sampleW(fg.SST,la,lo,FNX,FNY,FLONS[0],FLATS[0],FSX,FSY,false);if(isNaN(v))v=fsample(fg.T,la,lo);const c=tcol(v);p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=170});
  FL.clouds.u.tex.value=frCanvas(1024,H*2,(la,lo,p,i)=>{const c=fsample(fg.C,la,lo)/100,n=fbm(lo*1.6,la*1.6);let a=(c*1.15+(n-.5)*1.1)-.35;a=Math.max(0,Math.min(1,a*1.6));const g=235+n*20;p[i]=g;p[i+1]=g;p[i+2]=Math.min(255,g+8);p[i+3]=a*225});
@@ -520,7 +549,7 @@ async function loadFRImagery(tok){
  if(tok!==hdToken)return;
  frRelief=relief;frSat=sat;if(night)frU.nightT.value=night;
  const z=Math.max(3,Math.min(10,Math.round(Math.log2(W*360/((B.e-B.w)*256)))));
- try{const tr=await buildTerrain(B,W,H,z);if(tok!==hdToken)return;frU.styT.value=tr.tex;frMix.value=STYMIX[STY];frEl={el:tr.el,W,H,B};if(fg.ok)drawFR()}catch(_){}
+ try{const tr=await buildTerrain(B,W,H,z);if(tok!==hdToken)return;frU.styT.value=tr.tex;frU.auxT.value=tr.aux;frU.auxOk.value=1;frMix.value=STYMIX[STY];frEl={el:tr.el,W,H,B};if(fg.ok)drawFR()}catch(_){}
  setFRDay();
  const s=canvasTex(W,H),urls=[];
  for(let d=3;d>=0;d--){const dd=ymd(new Date(Date.now()-d*864e5));urls.push(url('MODIS_Terra_NDSI_Snow_Cover','image/png',dd),url('MODIS_Aqua_NDSI_Snow_Cover','image/png',dd))}
@@ -535,7 +564,7 @@ function seaAt(la,lo){if(frEl&&frEl.B===FR){const B=frEl.B,x=Math.min(frEl.W-1,M
 /* villes françaises et stations de ski */
 const FRCITIES=[["Paris",48.86,2.35],["Lyon",45.76,4.84],["Marseille",43.3,5.37],["Toulouse",43.6,1.44],["Nice",43.7,7.27],["Nantes",47.22,-1.55],["Strasbourg",48.57,7.75],["Montpellier",43.61,3.88],["Bordeaux",44.84,-.58],["Lille",50.63,3.06],["Rennes",48.11,-1.68],["Reims",49.26,4.03],["Brest",48.39,-4.49],["Le Havre",49.49,.11],["Rouen",49.44,1.1],["Caen",49.18,-.37],["Tours",47.39,.69],["Orléans",47.9,1.9],["Dijon",47.32,5.04],["Besançon",47.24,6.02],["Grenoble",45.19,5.72],["Clermont-Ferrand",45.78,3.09],["Limoges",45.83,1.26],["Poitiers",46.58,.34],["La Rochelle",46.16,-1.15],["Biarritz",43.48,-1.56],["Pau",43.3,-.37],["Perpignan",42.7,2.9],["Ajaccio",41.93,8.74],["Bastia",42.7,9.45],["Metz",49.12,6.18],["Nancy",48.69,6.18],["Mulhouse",47.75,7.34],["Annecy",45.9,6.13],["Chambéry",45.56,5.92],["Avignon",43.95,4.81],["Toulon",43.12,5.93],["Brive",45.16,1.53],["Amiens",49.89,2.3],["Le Mans",48.0,.2],["Angers",47.47,-.55],["Cherbourg",49.64,-1.62],["Saint-Étienne",45.43,4.39],["Nîmes",43.84,4.36],["Carcassonne",43.21,2.35],["Troyes",48.3,4.08]];
 const STATIONS=[["Chamonix",45.924,6.869,1035],["Val Thorens",45.298,6.58,2300],["Tignes",45.469,6.906,2100],["Val d'Isère",45.448,6.98,1850],["Courchevel",45.415,6.634,1850],["Les Arcs",45.572,6.829,1800],["La Plagne",45.507,6.678,1970],["Avoriaz",46.191,6.773,1800],["Megève",45.857,6.618,1113],["Les 2 Alpes",45.007,6.124,1650],["Alpe d'Huez",45.092,6.069,1860],["Serre Chevalier",44.946,6.556,1350],["Isola 2000",44.187,7.157,2000],["Font-Romeu",42.505,2.04,1800],["Saint-Lary",42.817,.322,1700],["Cauterets",42.889,-.113,1850],["Le Lioran",45.088,2.749,1250],["Superbesse",45.507,2.855,1350],["Les Rousses",46.484,6.064,1100],["La Bresse",48.006,6.875,900]];
-const mk=(n,la,lo,cls)=>{const e=document.createElement('div');e.className='city '+cls;e.textContent=n;e.style.display='none';$('#labels').appendChild(e);return{e,p:ll2v(la,lo,1.004),n,la,lo,fr:true}};
+const mk=(n,la,lo,cls)=>{const r=cls==='st'?3:n==='Paris'?1:FRBIG.has(n)?2:3;const e=document.createElement('div');e.className='city '+cls+' r'+r;e.textContent=n;e.style.display='none';$('#labels').appendChild(e);return{e,p:ll2v(la,lo,1.004),n,la,lo,fr:true,r}};
 const frCityEls=FRCITIES.map(([n,la,lo])=>mk(n,la,lo,'frc'));
 const stEls=STATIONS.map(([n,la,lo])=>mk(n,la,lo,'st'));
 cityEls.push(...frCityEls,...stEls);
@@ -543,11 +572,11 @@ let stData=[],frPtsAt=0;
 async function loadFRPoints(){
  if(Date.now()-frPtsAt<30*6e4)return;frPtsAt=Date.now();
  const r1=await om(FRCITIES.map(c=>c[1]),FRCITIES.map(c=>c[2]),AROME);
- r1.forEach((r,i)=>{const c=r.current,el=frCityEls[i],sn=SNOWCODES.has(c.weather_code)||c.snowfall>0;el.e.innerHTML=`${esc(el.n)} <b>${Math.round(c.temperature_2m)}°</b>`;el.e.classList.toggle('snow',sn)});
+ r1.forEach((r,i)=>{const c=r.current,el=frCityEls[i],sn=SNOWCODES.has(c.weather_code)||c.snowfall>0;el.w=0;el.e.innerHTML=`${esc(el.n)} <b>${Math.round(c.temperature_2m)}°</b>`;el.e.classList.toggle('snow',sn)});
  const u=`https://api.open-meteo.com/v1/forecast?latitude=${STATIONS.map(s=>s[1]).join(',')}&longitude=${STATIONS.map(s=>s[2]).join(',')}&elevation=${STATIONS.map(s=>s[3]).join(',')}&current=temperature_2m,snow_depth,snowfall,weather_code&daily=snowfall_sum&forecast_days=3&timezone=Europe%2FParis${AROME}`;
  let r2=await fetch(u).then(r=>r.json());if(!Array.isArray(r2))r2=[r2];
  stData=r2.map((r,i)=>{const c=r.current,depth=Math.round((c.snow_depth||0)*100),next=Math.round(r.daily.snowfall_sum.reduce((a,b)=>a+(b||0),0));
-  const el=stEls[i];el.e.innerHTML=`${esc(el.n)} <b>${depth} cm</b>`;el.e.classList.toggle('snow',c.snowfall>0||SNOWCODES.has(c.weather_code));
+  const el=stEls[i];el.w=0;el.e.innerHTML=`${esc(el.n)} <b>${depth} cm</b>`;el.e.classList.toggle('snow',c.snowfall>0||SNOWCODES.has(c.weather_code));
   return{name:STATIONS[i][0],lat:STATIONS[i][1],lon:STATIONS[i][2],alt:STATIONS[i][3],t:c.temperature_2m,depth,next,code:c.weather_code}});
 }
 function frFlakes(){if(!fg.ok)return[];const extra=[];for(let y=0;y<FNY;y++)for(let x=0;x<FNX;x++){const j=y*FNX+x;if(fg.S[j]>0||SNOWCODES.has(fg.W[j]))extra.push([FLATS[y],FLONS[x]])}return extra}
@@ -563,7 +592,7 @@ function wantedBox(){
 }
 async function loadHD(B){
  const tok=++hdToken;hdLoading=true;
- FR={a:B.a,b:B.b,w:B.w,e:B.e};fg.ok=false;frRelief=frSat=null;frEl=null;frMix.value=0;
+ FR={a:B.a,b:B.b,w:B.w,e:B.e};fg.ok=false;frRelief=frSat=null;frEl=null;frMix.value=0;frU.auxOk.value=0;frU.sstT.value=blankA();
  MB.value.set(FR.a,FR.b,FR.w,FR.e);
  frEarth.geometry.dispose();frEarth.geometry=frGeo(1.0006,FR);frEarth.visible=false;
  for(const k in FL){FL[k].mesh.geometry.dispose();FL[k].mesh.geometry=frGeo(FLR[k],FR);FL[k].u.tex.value=blank0}
@@ -597,7 +626,7 @@ async function refreshFR(){if(FR&&!hdLoading){frPtsAt=0;loadHD(FR)}}
 
 /* ---------- zoom jusqu'à la rue (carte façon Plans) ---------- */
 let satLayer=null,terLayer=null;
-function applyMapStyle(){if(!map)return;document.body.dataset.sty=STY;if(STY==='sat'){map.removeLayer(terLayer)}else{terLayer.addTo(map);terLayer.setOpacity(STY==='carte'?.9:.42)}}
+let terSty=null;function applyMapStyle(){if(!map)return;document.body.dataset.sty=STY;if(STY==='sat'){map.removeLayer(terLayer)}else{terLayer.addTo(map);if(terSty&&terSty!==STY)terLayer.redraw();terSty=STY;terLayer.setOpacity(STY==='carte'?.9:1)}}
 let map=null,mapOn=false,radarLayer=null,mapBubbles=null,mapRefT=null;
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 async function radarTiles(){
@@ -612,6 +641,7 @@ function initMap(){
  terLayer=new(terrainLayer())({maxZoom:19,className:'terl',zIndex:2}).addTo(map);applyMapStyle();
  L_.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.8}).addTo(map);
  L_.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
+ L_.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',{maxNativeZoom:8,maxZoom:12,minZoom:3,opacity:.55,className:'urbl',zIndex:3}).addTo(map);
  mapBubbles=L_.layerGroup().addTo(map);
  map.on('click',e=>showPoint(e.latlng.lat,((e.latlng.lng+540)%360)-180));
  map.on('moveend',()=>{clearTimeout(mapRefT);mapRefT=setTimeout(mapWeather,600)});
@@ -623,14 +653,21 @@ async function mapWeather(){
  if(!mapOn)return;
  const b=map.getBounds(),z=map.getZoom(),nx=4,ny=5,lats=[],lons=[];
  const key=`${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${z}`;if(key===lastMW)return;lastMW=key;
- const hsh=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
- for(let i=0;i<ny;i++)for(let j=0;j<(i%2?nx-1:nx);j++){const fx=(j+(i%2?1:.5)+(hsh(i,j)-.5)*.5)/nx,fy=(i+.5+(hsh(j,i)-.5)*.45)/ny;lats.push(+(b.getSouth()+fy*(b.getNorth()-b.getSouth())).toFixed(3));lons.push(+(((b.getWest()+fx*(b.getEast()-b.getWest()))+540)%360-180).toFixed(3))}
+ const names=[];
+ /* d'abord les lieux importants visibles, puis des points de remplissage loin d'eux */
+ const all=[...CITIES.map(([n,la,lo])=>[n,la,lo,BIG.has(n)?1:2]),...FRCITIES.map(([n,la,lo])=>[n,la,lo,n==='Paris'?1:FRBIG.has(n)?2:3]),...STATIONS.map(([n,la,lo])=>[n,la,lo,3])];
+ const seen=new Set(),inV=all.filter(([n,la,lo])=>b.contains([la,lo])&&!seen.has(n)&&seen.add(n)).sort((a,c)=>a[3]-c[3]);
+ const dx=(b.getEast()-b.getWest()),dy=(b.getNorth()-b.getSouth()),minD=Math.min(dx,dy)/5;
+ for(const[n,la,lo]of inV){if(names.length>=10)break;if(lats.some((q,k)=>Math.hypot(q-la,(lons[k]-lo)*.7)<minD*.8))continue;lats.push(la);lons.push(lo);names.push(n)}
+ const hsh=(a,c)=>{const v=Math.sin(a*127.1+c*311.7)*43758.5453;return v-Math.floor(v)};
+ for(let i=0;i<ny;i++)for(let j=0;j<(i%2?nx-1:nx);j++){if(lats.length>=20)break;const fx=(j+(i%2?1:.5)+(hsh(i,j)-.5)*.5)/nx,fy=(i+.5+(hsh(j,i)-.5)*.45)/ny,la=+(b.getSouth()+fy*dy).toFixed(3),lo=+(((b.getWest()+fx*dx)+540)%360-180).toFixed(3);
+  if(lats.some((q,k)=>Math.hypot(q-la,(lons[k]-lo)*.7)<minD))continue;lats.push(la);lons.push(lo);names.push('')}
  try{const c=map.getCenter(),fr=isFrance(c.lat,c.lng);
   const [res,sst]=await Promise.all([om(lats,lons,fr?AROME:''),sstFetch(lats,lons)]);
   if(!mapOn)return;mapBubbles.clearLayers();
   res.forEach((r,i)=>{const cu=r.current,sn=SNOWCODES.has(cu.weather_code)||cu.snowfall>0;
    const t=cu.temperature_2m,col=tcol(t),dark=(col[0]*.3+col[1]*.59+col[2]*.11)>150,cond=sn?'Neige':cu.weather_code>=95?'Orage':cu.precipitation>0?'Pluie':cu.weather_code===45||cu.weather_code===48?'Brouillard':'',w=sst[i];
-   const html=`<div class="mb ${sn?'snow':''}"><b style="background:rgb(${col.map(Math.round)});color:${dark?'#08101e':'#fff'}">${Math.round(t)}°</b>${cond?`<span>${cond}</span>`:''}${!isNaN(w)?`<span class="eau">eau ${Math.round(w)}°</span>`:''}</div>`;
+   const html=`<div class="mb ${sn?'snow':''} ${names[i]?'named':''}">${names[i]?`<em>${esc(names[i])}</em>`:''}<b style="background:rgb(${col.map(Math.round)});color:${dark?'#08101e':'#fff'}">${Math.round(t)}°</b>${cond?`<span>${cond}</span>`:''}${!isNaN(w)?`<span class="eau">eau ${Math.round(w)}°</span>`:''}</div>`;
    L_.marker([lats[i],lons[i]],{icon:L_.divIcon({className:'',html,iconSize:null}),interactive:false}).addTo(mapBubbles)});
  }catch(_){}
 }
@@ -871,6 +908,7 @@ async function refresh(){
   await loadGrid();
   progress(.95);
   drawClouds();drawTemp();drawRainFallback();
+  if(grid.SST)earthU.sstT.value=sstTexture(grid.SST,512,256,{a:-90,b:90,w:-180,e:180},(la,lo)=>sampleW(grid.SST,la,lo,NX,NY,-180,LATS[0],STEP,STEP,true));
   const snowPts=[];for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const j=y*NX+x;if(SNOWCODES.has(grid.W[j])||grid.S[j]>0)snowPts.push([LATS[y],LONS[x]])}
   for(const c of cities)if(c.snowing)snowPts.push([c.lat,c.lon]);
   lastSnowPts=snowPts;setFlakes(mergedFlakes());
@@ -896,7 +934,7 @@ body.addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b){co
 setInterval(()=>{if(!document.hidden)loadSnowCover()},6*36e5);
 
 /* ---------- boucle ---------- */
-let lastSun=0;const tmp=new THREE.Vector3();
+let lastSun=0;const tmp=new THREE.Vector3(),tmp2=new THREE.Vector3();
 function frame(t){
  requestAnimationFrame(frame);
  if(t-lastSun>1000){lastSun=t;const now=new Date(),s=subsolar(now);sunDir.value.copy(ll2v(s.lat,s.lon));
@@ -909,10 +947,15 @@ function frame(t){
  controls.update();
  if(grid.ok&&L.wind.mesh.visible)stepWind();
  flakeMat.size=.04+.008*Math.sin(t/400);
- if(isOn('cities')){const cp=camera.position,lim=1.0/cp.length()*1.02;
-  const close=frOn&&cp.length()<2.1&&boxHasFrance();
-  for(const c of cityEls){if(c.fr?!close:(close&&isFrance(c.la,c.lo))){c.e.style.display='none';continue}const vis=c.p.dot(tmp.copy(cp).normalize())>lim;if(!vis){c.e.style.display='none';continue}
-   tmp.copy(c.p).project(camera);c.e.style.display='';c.e.style.left=((tmp.x+1)/2*innerWidth)+'px';c.e.style.top=((1-tmp.y)/2*innerHeight)+'px'}}
+ if(isOn('cities')){const cp=camera.position,lim=1.0/cp.length()*1.02,cn=tmp2.copy(cp).normalize();
+  const close=frOn&&cp.length()<2.1&&boxHasFrance(),far=cp.length()>3.4,placed=[],cand=[];
+  for(const c of cityEls){if(c.fr?!close:(close&&isFrance(c.la,c.lo))||(far&&c.r>1)){c.e.style.display='none';continue}
+   const dt=c.p.dot(cn);if(dt<=lim){c.e.style.display='none';continue}
+   tmp.copy(c.p).project(camera);cand.push([c,(tmp.x+1)/2*innerWidth,(1-tmp.y)/2*innerHeight,dt])}
+  cand.sort((a,b)=>a[0].r-b[0].r||b[3]-a[3]);
+  for(const[c,x,y]of cand){if(!c.w)c.w=c.e.textContent.length*(c.r===1?8.2:6.8)+34;const h=c.r===1?24:20,bx=[x-c.w/2,y-h*1.25,x+c.w/2,y];
+   if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1])){c.e.style.display='none';continue}
+   placed.push(bx);c.e.style.display='';c.e.style.left=x+'px';c.e.style.top=y+'px'}}
  renderer.render(scene,camera);
 }
 requestAnimationFrame(frame);
