@@ -665,7 +665,9 @@ async function loadBorders(){
   const owner=new Int32Array(t.arcs.length).fill(-1),shared=new Uint8Array(t.arcs.length);
   t.objects.countries.geometries.forEach((g,gi)=>{const walk=a=>{if(typeof a==='number'){const i=a<0?~a:a;if(owner[i]<0)owner[i]=gi;else if(owner[i]!==gi)shared[i]=1}else if(a)a.forEach(walk)};walk(g.arcs)});
   const c=[.88,.92,1],segs=[];
-  t.arcs.forEach((a,i)=>{if(!shared[i])return;let x=0,y=0,pl=null,pa=null;for(const[dx,dy]of a){x+=dx;y+=dy;const lo=x*sx+tx,la=y*sy+ty;if(pl!==null&&Math.abs(lo-pl)<180)segs.push([pa,pl,la,lo,c]);pl=lo;pa=la}});
+  /* contours complets des pays (frontières + côtes), simplifiés à ~10 km ; on saute les coupures artificielles sur l'antiméridien */
+  t.arcs.forEach((a,i)=>{if(owner[i]<0)return;let x=0,y=0,pl=null,pa=null;a.forEach(([dx,dy],k)=>{x+=dx;y+=dy;const lo=x*sx+tx,la=y*sy+ty;if(pl===null){pl=lo;pa=la;return}
+   if(k<a.length-1&&Math.hypot((lo-pl)*Math.cos(la*D2R),la-pa)<.1)return;if(Math.abs(lo-pl)<180&&!(Math.abs(lo)>179.99&&Math.abs(pl)>179.99)&&pa>-89.9)segs.push([pa,pl,la,lo,c]);pl=lo;pa=la})});
   bordLines=new THREE.Mesh(ribbonGeo(segs,1.0045),bordR.m);bordLines.renderOrder=6;bordLines.visible=false;scene.add(bordLines);fadeTo(bordLines,bordU,isOn('borders'),.62);
  }catch(e){}
  bordLoading=false;
