@@ -56,6 +56,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
 #bottom>*{pointer-events:auto}
 #legend{align-self:flex-start;border-radius:14px;padding:8px 12px;font-size:12px;width:min(320px,100%)}
 #legend:empty{display:none}
+#legend.many{cursor:pointer}
+#legend.min .ramp,#legend.min .scale{display:none}#legend.min .lg-t{margin:0 0 2px!important}
+.lg-more{display:none;color:var(--mute);font-size:11px;margin-top:4px}#legend.many .lg-more{display:block}
+.chip.all{color:#fff;border:1.5px solid transparent;background:linear-gradient(#0b1020,#0b1020) padding-box,linear-gradient(90deg,#ff2d95,#ffc21a,#5ff2ff) border-box}
+.chip.all b{font-weight:800;background:linear-gradient(90deg,#ff2d95,#ffc21a,#5ff2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .lg-t{font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between}
 .ramp{height:8px;border-radius:4px}
 .scale{display:flex;justify-content:space-between;color:var(--mute);margin-top:2px}
@@ -371,7 +376,10 @@ const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.hei
 const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['borders','Frontières',true,'#f4f1e8'],['pres','Pression',true,'#9ad7ff'],['air',"Masses d'air",false,'#7cf2c8'],['storm','Orages',false,'#ffb347'],['aq',"Qualité de l'air",false,'#8ee66b'],['quakes','Séismes',false,'#ff6b8b'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
 const layerState={};try{Object.assign(layerState,JSON.parse(localStorage.getItem('globeLayers')||'{}'))}catch(_){}
 for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
-$('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
+const LDEF=Object.fromEntries(layerDefs.map(([k,,on])=>[k,on])),FULL_OFF=['air','aq','magnet'];
+const isFull=(st=layerState)=>layerDefs.every(([k])=>FULL_OFF.includes(k)?!st[k]:st[k]);
+let legendMin=innerWidth<700||innerHeight<900;
+$('#chips').innerHTML=`<button class="chip glass all" id="allbtn"><b>Tout afficher</b></button><button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])fadeTo(L[k].mesh,L[k].u,isOn(k));
@@ -386,9 +394,17 @@ function applyLayers(){
  $('#hdbtn').setAttribute('aria-pressed',hdEnabled);$('#stbtn').style.display=frOn&&boxHasFrance()?'':'none';$('#stylename').textContent=STYNAME[STY];
  if(typeof applyMapLayers==='function')applyMapLayers();$('#labels').style.display=isOn('cities')?'':'none';
  for(const b of document.querySelectorAll('.chip[data-k]'))b.setAttribute('aria-pressed',layerState[b.dataset.k]);
+ $('#allbtn').innerHTML=isFull()?'<b>Vue simple</b>':'<b>Tout afficher</b>';
  drawLegend();
  try{localStorage.setItem('globeLayers',JSON.stringify(layerState))}catch(_){}
 }
+$('#allbtn').addEventListener('click',()=>{
+ if(!isFull()){try{localStorage.setItem('globeLayersPrev',JSON.stringify(layerState))}catch(_){}
+  for(const[k]of layerDefs)layerState[k]=!FULL_OFF.includes(k);legendMin=innerWidth<700||innerHeight<900;toast('Tous les calques sont affichés. Touchez un calque pour le retirer.',4000)}
+ else{let prev=null;try{prev=JSON.parse(localStorage.getItem('globeLayersPrev')||'null')}catch(_){}
+  Object.assign(layerState,prev&&!isFull(prev)?prev:LDEF)}
+ applyLayers();$('#chips').scrollTo({left:0,behavior:'smooth'})});
+$('#legend').addEventListener('click',()=>{if(!$('#legend').classList.contains('many'))return;legendMin=!legendMin;drawLegend()});
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip[data-k]');if(!b)return;const k=b.dataset.k;layerState[k]=!layerState[k];const BG=['temp','air','aq'];if(layerState[k]&&BG.includes(k))for(const o of BG)if(o!==k)layerState[o]=false;applyLayers()});
 
 /* palette de températures */
@@ -407,7 +423,8 @@ function drawLegend(){
  if(isOn('storm'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Orages</span><span style="color:var(--mute)">énergie disponible (CAPE)</span></div><div class="ramp" style="background:linear-gradient(90deg,rgba(255,214,60,.5),#ff8c28,#ff2d95,#aa3cff)"></div><div class="scale"><span>possibles</span><span>probables</span><span>violents</span></div>`);
  if(isOn('quakes'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Séismes 24 h</span><span style="color:var(--mute)">${quakeInfo?quakeInfo.n+' · USGS':'USGS'}</span></div>${quakeInfo&&quakeInfo.best?`<div class="scale"><span>Le plus fort : M ${quakeInfo.best.m.toFixed(1)}, ${esc(qPlace(quakeInfo.best.place))}, ${ago(quakeInfo.best.t)}</span></div>`:''}`);
  if(isOn('pres'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Pression · <b style="color:var(--ice)">A</b> anticyclone · <b style="color:var(--pink)">D</b> dépression</span></div><div class="scale"><span>Isobares tous les 5 hPa</span></div>`);
- $('#legend').innerHTML=parts.join('');
+ const lg=$('#legend'),many=parts.length>3;lg.classList.toggle('many',many);lg.classList.toggle('min',many&&legendMin);
+ lg.innerHTML=parts.join('')+(many?`<div class="lg-more">${legendMin?'Touchez pour voir les échelles':'Touchez pour réduire'}</div>`:'');
 }
 
 /* ---------- textures satellite NASA ---------- */
