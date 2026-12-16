@@ -38,6 +38,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
 #clock{font-size:12px;color:var(--mute)}
 .ibtn{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;flex:none}
 .ibtn svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.present #top,body.present #bottom,body.present #sheet,body.present #toast,body.present #results,body.present #searchbar,body.present #nvmback,body.present #labels,body.present .pl{display:none!important}
+#pcap{position:fixed;left:16px;right:16px;top:calc(13vh + var(--st));text-align:center;z-index:6;pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .7s,transform .7s}#pcap.on{opacity:1;transform:none}
+#pcap b{display:block;font:400 clamp(34px,8vw,72px)/1.02 Anton,Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase;background:linear-gradient(90deg,#ff2d95,#ffc21a 55%,#5ff2ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 18px rgba(0,0,0,.6))}
+#pcap span{display:block;margin-top:10px;font-weight:800;font-size:clamp(15px,3.8vw,22px);color:#eef3ff;text-shadow:0 2px 14px #000}#pcap i{display:block;margin-top:14px;font-style:normal;font-size:13px;color:rgba(238,243,255,.7)}
 #progress{position:fixed;top:0;left:0;height:4px;background:linear-gradient(90deg,var(--pink),var(--sun),var(--ice));width:0;transition:width .3s;z-index:9}
 #toast{position:fixed;top:calc(72px + var(--st));left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:999px;font-size:13px;z-index:6;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 #toast:empty{display:none}
@@ -172,6 +176,7 @@ body.mapmode #plabels{display:none}
 <div id="plabels"></div>
 <div id="map"></div>
 <div id="progress"></div>
+<div id="pcap" aria-live="polite"></div>
 
 <div id="top">
  <div id="brand" class="glass"><h1>La Terre en direct</h1><div id="clock">Chargement…</div></div>
@@ -456,7 +461,7 @@ for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
 const LDEF=Object.fromEntries(layerDefs.map(([k,,on])=>[k,on])),FULL_OFF=['air','aq','magnet'];
 const isFull=(st=layerState)=>layerDefs.every(([k])=>FULL_OFF.includes(k)?!st[k]:st[k]);
 let legendMin=innerWidth<700||innerHeight<900;
-$('#chips').innerHTML=`<button class="chip glass all" id="allbtn"><b>Tout afficher</b></button><button class="chip glass time" id="timebtn" aria-pressed="false">Prévisions 48 h</button><button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="skybtn" style="border-color:#d9d2ff;color:#ece8ff">Ciel cette nuit</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
+$('#chips').innerHTML=`<button class="chip glass all" id="allbtn"><b>Tout afficher</b></button><button class="chip glass time" id="timebtn" aria-pressed="false">Prévisions 48 h</button><button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="skybtn" style="border-color:#d9d2ff;color:#ece8ff">Ciel cette nuit</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button><button class="chip glass" id="presbtn" style="border-color:#ff2d95;color:#ff8fc4">Mode présentation</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])fadeTo(L[k].mesh,L[k].u,isOn(k));
@@ -473,7 +478,7 @@ function applyLayers(){
  for(const b of document.querySelectorAll('.chip[data-k]'))b.setAttribute('aria-pressed',layerState[b.dataset.k]);
  $('#allbtn').innerHTML=isFull()?'<b>Vue simple</b>':'<b>Tout afficher</b>';
  drawLegend();
- try{localStorage.setItem('globeLayers',JSON.stringify(layerState))}catch(_){}
+ try{if(!document.body.classList.contains('present'))localStorage.setItem('globeLayers',JSON.stringify(layerState))}catch(_){}
 }
 $('#allbtn').addEventListener('click',()=>{
  if(!isFull()){try{localStorage.setItem('globeLayersPrev',JSON.stringify(layerState))}catch(_){}
@@ -1314,6 +1319,38 @@ $('#tplay').addEventListener('click',()=>{if(!hgrid)return;if(tPlay){stopPlay();
  if(tOff>=hgrid.max)reqTime(0);$('#tplayi').innerHTML='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';$('#tplay').setAttribute('aria-label','Pause');
  tPlay=setInterval(()=>{const h=Math.min(hgrid.max,(tPend??tOff)+3);reqTime(h);if(h>=hgrid.max)stopPlay()},900)});
 $('#brand').addEventListener('click',()=>{if(!$('#timebar').classList.contains('on'))openTime()});
+
+/* ---------- mode présentation (vidéos, Reels) : interface cachée, rotation lente, calques qui défilent ---------- */
+const PSTEPS=[['La Terre en direct','Nuages et pression, en ce moment',{clouds:1,pres:1,borders:1}],
+ ['Les températures','Du froid polaire à la chaleur tropicale',{temp:1,borders:1}],
+ ['Le vent','Chaque trait suit le vent',{wind:1,clouds:1,borders:1}],
+ ['Anticyclones et dépressions','A : temps calme · D : temps agité',{pres:1,clouds:1,borders:1}],
+ ["Les masses d’air",'Chaleur et humidité vers 1 500 m',{air:1,borders:1}],
+ ['Les orages','Là où l’atmosphère est instable',{storm:1,clouds:1,borders:1}],
+ ['Les aurores','Prévision de la NOAA, en direct',{aurora:1,clouds:1},'aurora'],
+ ['La Lune',null,{clouds:1},'moon']];
+let pres=null,pdown=null;
+const presDist=()=>{const h=Math.min(22.5,Math.atan(Math.tan(22.5*D2R)*innerWidth/innerHeight)/D2R);return Math.min(7.5,1/Math.sin(h*.86*D2R))};
+function pcapSet(t,sub,hint){const c=$('#pcap');c.classList.remove('on');setTimeout(()=>{if(!pres)return;c.innerHTML=`<b>${esc(t)}</b>${sub?`<span>${esc(sub)}</span>`:''}${hint?`<i>${esc(hint)}</i>`:''}`;c.classList.add('on')},450)}
+function pstep(){if(!pres)return;pres.i=(pres.i+1)%PSTEPS.length;const[t,sub,pre,act]=PSTEPS[pres.i];
+ for(const[k]of layerDefs)layerState[k]=!!pre[k];applyLayers();
+ const c=v2ll(camera.position),d=camera.position.length();
+ const pd=presDist();if(act==='moon')lookAtMoon();else if(act==='aurora')flyTo(62,c.lon,pd);else if(Math.abs(d-pd)>.3||pres.i===0)flyTo(Math.max(-35,Math.min(45,c.lat)),c.lon,pd);
+ controls.autoRotate=act!=='moon';
+ const mp=moonPhase(Date.now());pcapSet(t,sub||`${moonPhaseName(mp)} · éclairée à ${Math.round(mp.k*100)} %`,pres.i===0&&pres.first?'Touchez l’écran pour quitter':null);pres.first=false}
+function enterPresent(){if(pres)return;closeSheet();if($('#timebar').classList.contains('on'))closeTime();if(mapOn&&typeof closeMap==='function')closeMap();
+ pres={saved:{...layerState},i:-1,ar:controls.autoRotate,ars:controls.autoRotateSpeed,first:true,fs:false};
+ document.body.classList.add('present');controls.autoRotateSpeed=.8;
+ try{const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(r&&r.then)r.then(()=>{if(pres)pres.fs=true}).catch(()=>{})}catch(_){}
+ pstep();pres.timer=setInterval(pstep,7000)}
+function exitPresent(){if(!pres)return;const p=pres;pres=null;clearInterval(p.timer);document.body.classList.remove('present');Object.assign(layerState,p.saved);applyLayers();
+ controls.autoRotate=p.ar;controls.autoRotateSpeed=p.ars;$('#pcap').classList.remove('on');
+ if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{})}
+$('#presbtn').addEventListener('click',enterPresent);
+addEventListener('keydown',e=>{if(pres&&(e.key==='Escape'||e.key===' '))exitPresent()});
+document.addEventListener('fullscreenchange',()=>{if(pres&&pres.fs&&!document.fullscreenElement)exitPresent()});
+addEventListener('pointerdown',e=>{pdown=pres?[e.clientX,e.clientY,Date.now()]:null},true);
+addEventListener('pointerup',e=>{if(pres&&pdown&&Math.hypot(e.clientX-pdown[0],e.clientY-pdown[1])<10&&Date.now()-pdown[2]<450)exitPresent();pdown=null},true);
 
 async function refresh(){
  try{
