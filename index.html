@@ -138,6 +138,10 @@ body:not([data-sty=sat]) .satl{filter:saturate(1.7) contrast(1.12) brightness(1.
 .pm span{font-size:11px;font-weight:800;color:var(--ink);margin-top:3px;padding:1px 6px;border-radius:999px;background:rgba(4,8,18,.6)}
 .pm.A{color:var(--ice)}.pm.D{color:var(--pink)}
 .pm.big b{font-size:36px}
+.pm b{animation:breathe 4.5s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.09);filter:brightness(1.25)}}
+.pl{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:800;padding:0 5px;border-radius:999px;background:rgba(4,8,18,.62);line-height:15px;pointer-events:none;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.pm b{animation:none}}
 body.mapmode #plabels{display:none}
 </style>
 </head>
@@ -346,19 +350,26 @@ const L={
  air:overlay(1.0032,.2)
 };
 L.air.u.mask.value=0;
+/* fondus : mesh + uniform op ; fadeTo(...) puis stepFades() à chaque image */
+const fading=new Set();
+function fadeTo(mesh,u,on,base=1){if(!mesh)return;const d=mesh.userData;d.fu=u;d.fb=base;const t=on?1:0;
+ if(on&&!mesh.visible){u.op.value=0;mesh.visible=true}if(!on&&!mesh.visible){d.ft=0;return}if(d.ft===t&&!fading.has(mesh)&&(on?u.op.value>=base*.99:true))return;d.ft=t;fading.add(mesh)}
+function stepFades(){for(const m of fading){const d=m.userData,cur=d.fu.op.value/d.fb,nx=cur+(d.ft-cur)*.14;
+ if(Math.abs(d.ft-nx)<.015){d.fu.op.value=d.ft*d.fb;fading.delete(m);if(!d.ft)m.visible=false}else d.fu.op.value=nx*d.fb}}
 const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);return{c,x:c.getContext('2d'),t}};
 
 
 /* ---------- interface des calques ---------- */
-const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['pres','Pression',true,'#9ad7ff'],['air',"Masses d'air",false,'#7cf2c8'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
+const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['borders','Frontières',true,'#f4f1e8'],['pres','Pression',true,'#9ad7ff'],['air',"Masses d'air",false,'#7cf2c8'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
 const layerState={};try{Object.assign(layerState,JSON.parse(localStorage.getItem('globeLayers')||'{}'))}catch(_){}
 for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
 $('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
- for(const k of ['temp','snow','rain','clouds','wind'])L[k].mesh.visible=isOn(k);
- L.air.mesh.visible=isOn('air')&&airGrid.ok;if(isOn('air'))loadAir();
- if(presLines)presLines.visible=isOn('pres');$('#plabels').style.display=isOn('pres')?'':'none';
+ for(const k of ['temp','snow','rain','clouds','wind'])fadeTo(L[k].mesh,L[k].u,isOn(k));
+ fadeTo(L.air.mesh,L.air.u,isOn('air')&&airGrid.ok);if(isOn('air'))loadAir();
+ fadeTo(presLines,presU,isOn('pres'),.92);$('#plabels').style.display=isOn('pres')?'':'none';
+ fadeTo(bordLines,bordU,isOn('borders'),.38);if(isOn('borders'))loadBorders();
  flakes.visible=isOn('flakes');
  for(const m of auroraShells)m.visible=isOn('aurora');sstOnU.value=isOn('sst')?1:0;fieldGroup.visible=isOn('magnet');
  for(const k of ['temp','snow','rain','clouds'])FL[k].mesh.visible=frOn&&isOn(k)&&(k==='snow'||fg.ok);
@@ -475,11 +486,21 @@ function sampleC(f,lat,lon){
  return cubic(row(y0-1),row(y0),row(y0+1),row(y0+2),ty);
 }
 const MS=[[],[[3,0]],[[0,1]],[[3,1]],[[1,2]],[[3,0],[1,2]],[[0,2]],[[3,2]],[[2,3]],[[0,2]],[[0,1],[2,3]],[[1,2]],[[1,3]],[[0,1]],[[0,3]],[]];
-const presU={wid:{value:.003},op:{value:.92}};
-const presMat=new THREE.ShaderMaterial({uniforms:presU,transparent:true,depthWrite:false,
+/* rubans : traits d'épaisseur constante à l'écran (px), avec liseré sombre si halo=1 */
+function ribbonMat(px,op,halo){const u={wid:{value:.003},op:{value:op},halo:{value:halo||0},px:{value:px}};
+ return{u,m:new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
  vertexShader:`attribute vec3 perp,col;attribute float side;uniform float wid;varying vec3 vC;varying float vS;
  void main(){vC=col;vS=side;gl_Position=projectionMatrix*modelViewMatrix*vec4(position+perp*side*wid,1.);}`,
- fragmentShader:`uniform float op;varying vec3 vC;varying float vS;void main(){float a=1.-smoothstep(.35,1.,abs(vS));gl_FragColor=vec4(vC,a*op);}`});
+ fragmentShader:`uniform float op,halo;varying vec3 vC;varying float vS;void main(){float d=abs(vS),a=1.-smoothstep(.35,1.,d);
+  vec3 c=vC;if(halo>.5){c=mix(vec3(.02,.04,.09),vC,1.-smoothstep(.25,.6,d));a=1.-smoothstep(.7,1.,d);}gl_FragColor=vec4(c,a*op);}`})}}
+/* segments [la1,lo1,la2,lo2,[r,g,b]] → géométrie de rubans sur une sphère de rayon r */
+function ribbonGeo(segs,r){const pos=[],perp=[],side=[],col=[],idx=[];const A=new THREE.Vector3(),B=new THREE.Vector3(),M=new THREE.Vector3(),Pp=new THREE.Vector3();
+ for(const[la1,lo1,la2,lo2,c]of segs){A.copy(ll2v(la1,lo1,r));B.copy(ll2v(la2,lo2,r));if(A.distanceToSquared(B)<1e-12)continue;M.addVectors(A,B);Pp.subVectors(B,A).cross(M).normalize();
+  const n=pos.length/3;for(const v of[A,A,B,B])pos.push(v.x,v.y,v.z);for(let k=0;k<4;k++){perp.push(Pp.x,Pp.y,Pp.z);col.push(c[0],c[1],c[2])}side.push(-1,1,-1,1);idx.push(n,n+1,n+2,n+1,n+3,n+2)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('perp',new THREE.Float32BufferAttribute(perp,3));
+ g.setAttribute('side',new THREE.Float32BufferAttribute(side,1));g.setAttribute('col',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return g}
+const RIB=[];/* matériaux de rubans dont l'épaisseur suit le zoom */
+const presR=ribbonMat(1.8,.92);RIB.push(presR);const presU=presR.u,presMat=presR.m;
 let presLines=null,pmarks=[];
 function presColor(p){const c1=[1,.176,.584],c2=[1,.76,.1],c3=[.373,.949,1];
  if(p<=1015){const f=Math.max(0,Math.min(1,(p-985)/30));return c1.map((v,i)=>v+(c2[i]-v)*f)}
@@ -489,20 +510,16 @@ function drawPressure(){
  let ok=0;for(const v of grid.Pr)if(v>800)ok++;if(ok<NX*NY*.8)return;
  const R=1,NXf=361,NYf=169,F=new Float32Array(NXf*NYf);
  for(let j=0;j<NYf;j++){const la=LATS[0]+j*R;for(let i=0;i<NXf;i++)F[j*NXf+i]=sampleC(grid.Pr,la,-180+i*R)}
- const pos=[],perp=[],side=[],col=[],idx=[];const A=new THREE.Vector3(),B=new THREE.Vector3(),M=new THREE.Vector3(),Pp=new THREE.Vector3();
- const add=(la1,lo1,la2,lo2,c)=>{A.copy(ll2v(la1,lo1,1.0065));B.copy(ll2v(la2,lo2,1.0065));if(A.distanceToSquared(B)<1e-12)return;M.addVectors(A,B);Pp.subVectors(B,A).cross(M).normalize();
-  const n=pos.length/3;for(const v of[A,A,B,B])pos.push(v.x,v.y,v.z);for(let k=0;k<4;k++){perp.push(Pp.x,Pp.y,Pp.z);col.push(c[0],c[1],c[2])}side.push(-1,1,-1,1);idx.push(n,n+1,n+2,n+1,n+3,n+2)};
+ const segs=[],lab=[];let nseg=0;const add=(la1,lo1,la2,lo2,c,lev)=>{segs.push([la1,lo1,la2,lo2,c]);if(++nseg%7===0&&Math.abs(la1)<70)lab.push([(la1+la2)/2,(lo1+lo2)/2,lev,c])};
  for(let lev=950;lev<=1065;lev+=5){const c=presColor(lev);
   for(let j=0;j<NYf-1;j++){const la0=LATS[0]+j*R;for(let i=0;i<NXf-1;i++){
    const a=F[j*NXf+i],b=F[j*NXf+i+1],cc=F[(j+1)*NXf+i+1],d=F[(j+1)*NXf+i];
    const m=(a>=lev)|(b>=lev)<<1|(cc>=lev)<<2|(d>=lev)<<3;if(m===0||m===15)continue;
    const lo0=-180+i*R,e=k=>k===0?[la0,lo0+R*(lev-a)/(b-a)]:k===1?[la0+R*(lev-b)/(cc-b),lo0+R]:k===2?[la0+R,lo0+R*(lev-d)/(cc-d)]:[la0+R*(lev-a)/(d-a),lo0];
-   for(const[s1,s2]of MS[m]){const p=e(s1),q=e(s2);add(p[0],p[1],q[0],q[1],c)}}}}
- const g=new THREE.BufferGeometry();
- g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('perp',new THREE.Float32BufferAttribute(perp,3));
- g.setAttribute('side',new THREE.Float32BufferAttribute(side,1));g.setAttribute('col',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);
+   for(const[s1,s2]of MS[m]){const p=e(s1),q=e(s2);add(p[0],p[1],q[0],q[1],c,lev)}}}}
+ const g=ribbonGeo(segs,1.0065);
  if(presLines){presLines.geometry.dispose();scene.remove(presLines)}
- presLines=new THREE.Mesh(g,presMat);presLines.visible=isOn('pres');scene.add(presLines);
+ const wasOn=presLines&&presLines.visible;presLines=new THREE.Mesh(g,presMat);presLines.visible=isOn('pres');if(!wasOn&&isOn('pres'))presU.op.value=.92;scene.add(presLines);
  /* centres : maximum (A) ou minimum (D) dans un rayon d'environ 9°, assez marqués */
  const cand=[],RAD=9;
  for(let j=RAD;j<NYf-RAD;j+=2){const la=LATS[0]+j*R;if(Math.abs(la)>76)continue;const kx=Math.min(40,Math.round(RAD/Math.cos(la*D2R)));
@@ -519,6 +536,26 @@ function drawPressure(){
  pmarks=keep.map(c=>{const e=document.createElement('div');e.className='pm '+c.t+(Math.abs(c.v-1013)>=20?' big':'');
   e.innerHTML=`<b>${c.t}</b><span>${Math.round(c.v)}</span>`;e.title=(c.t==='A'?'Anticyclone':'Dépression')+' · '+Math.round(c.v)+' hPa';
   $('#plabels').appendChild(e);return{e,p:ll2v(c.la,c.lo,1.01)}});
+ /* chiffres le long des isobares : espacés, loin des A/D */
+ const put=[];for(let k=lab.length-1;k>0;k--){const r=(k*7919)%(k+1);[lab[k],lab[r]]=[lab[r],lab[k]]}
+ for(const[la,lo,lev,c]of lab){const u=ll2v(la,lo);if(keep.some(o=>u.dot(o.u)>.994))continue;if(put.some(o=>u.dot(o.u)>(o.lev===lev?.82:.985)))continue;put.push({u,lev,la,lo,c});if(put.length>=44)break}
+ for(const o of put){const e=document.createElement('div');e.className='pl';e.textContent=o.lev;e.style.color=`rgb(${o.c.map(v=>Math.round(v*255))})`;$('#plabels').appendChild(e);pmarks.push({e,p:ll2v(o.la,o.lo,1.008)})}
+}
+
+/* ---------- frontières des pays (Natural Earth 1:50 m, paquet world-atlas) ---------- */
+const bordR=ribbonMat(1.1,.38);RIB.push(bordR);const bordU=bordR.u;let bordLines=null,bordLoading=false;
+async function loadBorders(){
+ if(bordLines||bordLoading)return;bordLoading=true;
+ try{
+  const t=await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()});
+  const[sx,sy]=t.transform.scale,[tx,ty]=t.transform.translate;
+  const owner=new Int32Array(t.arcs.length).fill(-1),shared=new Uint8Array(t.arcs.length);
+  t.objects.countries.geometries.forEach((g,gi)=>{const walk=a=>{if(typeof a==='number'){const i=a<0?~a:a;if(owner[i]<0)owner[i]=gi;else if(owner[i]!==gi)shared[i]=1}else if(a)a.forEach(walk)};walk(g.arcs)});
+  const c=[.88,.92,1],segs=[];
+  t.arcs.forEach((a,i)=>{if(!shared[i])return;let x=0,y=0,pl=null,pa=null;for(const[dx,dy]of a){x+=dx;y+=dy;const lo=x*sx+tx,la=y*sy+ty;if(pl!==null&&Math.abs(lo-pl)<180)segs.push([pa,pl,la,lo,c]);pl=lo;pa=la}});
+  bordLines=new THREE.Mesh(ribbonGeo(segs,1.0045),bordR.m);bordLines.visible=false;scene.add(bordLines);fadeTo(bordLines,bordU,isOn('borders'),.38);
+ }catch(e){}
+ bordLoading=false;
 }
 
 /* ---------- masses d'air : température et humidité à 850 hPa (environ 1 500 m) ---------- */
@@ -1068,7 +1105,8 @@ function frame(t){
   for(const[c,x,y]of cand){if(!c.w)c.w=c.e.textContent.length*(c.r===1?8.2:6.8)+34;const h=c.r===1?24:20,bx=[x-c.w/2,y-h*1.25,x+c.w/2,y];
    if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1])){c.e.style.display='none';continue}
    placed.push(bx);c.e.style.display='';c.e.style.left=x+'px';c.e.style.top=y+'px'}}
- if(isOn('pres')&&presLines){const D=Math.max(.02,camera.position.length()-1);presU.wid.value=1.8*D*Math.tan(22.5*D2R)/innerHeight;
+ stepFades();{const D=Math.max(.02,camera.position.length()-1),k=D*Math.tan(22.5*D2R)/innerHeight;for(const r of RIB)r.u.wid.value=r.u.px.value*k}
+ if(isOn('pres')&&presLines){
   const cn=tmp2.copy(camera.position).normalize(),lim=1.0/camera.position.length()*1.02;
   for(const m of pmarks){if(m.p.dot(cn)<=lim){m.e.style.display='none';continue}tmp.copy(m.p).project(camera);m.e.style.display='';m.e.style.left=(tmp.x+1)/2*innerWidth+'px';m.e.style.top=(1-tmp.y)/2*innerHeight+'px'}}
  renderer.render(scene,camera);
