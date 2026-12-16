@@ -19,7 +19,7 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Manrope,system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 #scene{position:fixed;inset:0;touch-action:none}
 #labels,#plabels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.city{position:absolute;transform:translate(-50%,-130%);font-size:12px;font-weight:700;white-space:nowrap;padding:2px 7px;border-radius:999px;background:rgba(4,8,18,.6);color:#fff;border:1px solid rgba(255,255,255,.12)}
+.city{position:absolute;left:0;top:0;transform:translate(-50%,-130%);will-change:transform;font-size:12px;font-weight:700;white-space:nowrap;padding:2px 7px;border-radius:999px;background:rgba(4,8,18,.6);color:#fff;border:1px solid rgba(255,255,255,.12)}
 .city b{color:var(--sun);font-weight:800;margin-left:3px}
 .city{border-radius:8px;font-weight:800}
 .city.r1{font-size:14px;padding:3px 9px;background:rgba(10,14,30,.78);border-color:rgba(255,255,255,.35)}.city.r1 b{font-size:15px}
@@ -157,7 +157,7 @@ body:not([data-sty=sat]) .satl{filter:saturate(1.7) contrast(1.12) brightness(1.
 }
 @media(prefers-reduced-motion:reduce){#sheet,#progress{transition:none}}
 /* pression : anticyclones (A) et dépressions (D) */
-.pm{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;line-height:1;pointer-events:none}
+.pm{position:absolute;left:0;top:0;transform:translate(-50%,-50%);will-change:transform;display:flex;flex-direction:column;align-items:center;line-height:1;pointer-events:none}
 .pm b{font:400 30px/1 Anton,Impact,sans-serif;letter-spacing:.02em;text-shadow:0 0 14px currentColor,0 1px 3px rgba(0,0,0,.9)}
 .pm span{font-size:11px;font-weight:800;color:var(--ink);margin-top:3px;padding:1px 6px;border-radius:999px;background:rgba(4,8,18,.6)}
 .pm.A{color:var(--ice)}.pm.D{color:var(--pink)}
@@ -165,9 +165,11 @@ body:not([data-sty=sat]) .satl{filter:saturate(1.7) contrast(1.12) brightness(1.
 .pm b{animation:breathe 4.5s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.09);filter:brightness(1.25)}}
 .share{display:block;width:100%;height:46px;margin-top:14px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);color:var(--ink);font:800 14px Manrope,system-ui,sans-serif;cursor:pointer}
-.pl{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:800;padding:0 5px;border-radius:999px;background:rgba(4,8,18,.62);line-height:15px;pointer-events:none;white-space:nowrap}
+.pl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);will-change:transform;transition:opacity .4s;font-size:10px;font-weight:800;padding:0 5px;border-radius:999px;background:rgba(4,8,18,.62);line-height:15px;pointer-events:none;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.pm b{animation:none}}
 body.mapmode #plabels{display:none}
+body.playing .pl{opacity:0}
+.ramp.wind{background:linear-gradient(90deg,#5ab4ff,#5ff2ff 14%,#b6ff3b 30%,#ffd61a 45%,#ff7a1a 62%,#ff2d95 80%,#c77dff)}
 </style>
 </head>
 <body>
@@ -194,7 +196,7 @@ body.mapmode #plabels{display:none}
 
 <div id="bottom">
  <div id="legend" class="glass"></div>
- <div id="timebar" class="glass" role="group" aria-label="Prévisions dans le temps"><button class="tb-play" id="tplay" aria-label="Lecture"><svg viewBox="0 0 24 24" id="tplayi"><path d="M7 5v14l12-7z"/></svg></button><div class="tb-mid"><div class="tb-lab"><b id="tlabel">Maintenant</b><span id="tnote">nuages, pluie, températures, vent, pression</span></div><input type="range" id="trange" min="0" max="48" step="1" value="0" aria-label="Heures à venir"></div><button class="tb-x" id="tclose" aria-label="Revenir à maintenant">✕</button></div>
+ <div id="timebar" class="glass" role="group" aria-label="Prévisions dans le temps"><button class="tb-play" id="tplay" aria-label="Lecture"><svg viewBox="0 0 24 24" id="tplayi"><path d="M7 5v14l12-7z"/></svg></button><div class="tb-mid"><div class="tb-lab"><b id="tlabel">Maintenant</b><span id="tnote">nuages, pluie, températures, vent, pression</span></div><input type="range" id="trange" min="0" max="48" step="0.1" value="0" aria-label="Heures à venir"></div><button class="tb-x" id="tclose" aria-label="Revenir à maintenant">✕</button></div>
  <div id="chips"></div>
 </div>
 
@@ -281,22 +283,33 @@ function skyNight(lat,lon,t0){
  return res}
 
 /* ---------- scène ---------- */
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+/* résolution adaptative : si l'appareil peine, on baisse un peu la définition pour garder une animation fluide */
+const PRMAX=Math.min(devicePixelRatio,2);let PR=PRMAX;renderer.setPixelRatio(PR);
+const timeU={value:0};
 $('#scene').appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(45,1,0.01,100);
 camera.position.copy(ll2v(42,5,3.2));
 const controls=new THREE.OrbitControls(camera,renderer.domElement);
-controls.enableDamping=true;controls.minDistance=1.04;controls.maxDistance=8;controls.rotateSpeed=0.5;controls.enablePan=false;
+controls.enableDamping=true;controls.dampingFactor=.075;controls.minDistance=1.04;controls.maxDistance=8;controls.rotateSpeed=0.5;controls.enablePan=false;
 controls.autoRotate=true;controls.autoRotateSpeed=0.25;
-controls.addEventListener('start',()=>controls.autoRotate=false);
+controls.addEventListener('start',()=>{controls.autoRotate=false;arK=0});
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 
-/* étoiles */
-{const g=new THREE.BufferGeometry(),p=[];for(let i=0;i<3000;i++){const v=new THREE.Vector3().randomDirection?new THREE.Vector3().randomDirection():new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();v.multiplyScalar(40+Math.random()*20);p.push(v.x,v.y,v.z)}
-g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaabbdd,size:0.08,transparent:true,opacity:.8})))}
+/* étoiles : couleurs réelles (bleutées à orangées), scintillement doux, bande plus dense de la Voie lactée */
+const starU={time:timeU,pr:{value:PR}};
+{const N=7000,g=new THREE.BufferGeometry(),p=[],c=[],sz=[],ph=[],gal=new THREE.Vector3(.32,.82,-.47).normalize(),v=new THREE.Vector3();
+ for(let i=0;i<N;i++){do v.set(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1);while(v.lengthSq()>1||v.lengthSq()<1e-4);v.normalize();
+  if(i<N*.42){const k=v.dot(gal);v.addScaledVector(gal,-k*(.8+Math.random()*.18)).normalize()}
+  v.multiplyScalar(46+Math.random()*10);p.push(v.x,v.y,v.z);
+  const t=Math.random(),col=t<.1?[.6,.72,1]:t<.5?[.9,.94,1]:t<.78?[1,.94,.8]:t<.94?[1,.82,.58]:[1,.64,.46];c.push(...col);
+  sz.push(.9+Math.pow(Math.random(),4)*3.6);ph.push(Math.random()*6.283)}
+ g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('col',new THREE.Float32BufferAttribute(c,3));g.setAttribute('sz',new THREE.Float32BufferAttribute(sz,1));g.setAttribute('ph',new THREE.Float32BufferAttribute(ph,1));
+ scene.add(new THREE.Points(g,new THREE.ShaderMaterial({uniforms:starU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  vertexShader:`attribute vec3 col;attribute float sz,ph;uniform float time,pr;varying vec3 vC;varying float vA;void main(){vC=col;vA=(.62+.38*sin(time*(.7+fract(ph*7.3)*1.9)+ph))*min(1.,.45+sz*.3);gl_PointSize=sz*pr;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec3 vC;varying float vA;void main(){vec2 q=gl_PointCoord-.5;float r=dot(q,q)*4.;if(r>1.)discard;gl_FragColor=vec4(vC*vA*(1.-r)*(1.-r),1.);}`})))}
 /* Lune 3D : direction réelle, phase éclairée par le Soleil, même face tournée vers la Terre */
 const sunDir={value:new THREE.Vector3(1,0,0)};
 const MOON_D=9;
@@ -327,19 +340,27 @@ function terrTile(z,x,y){
  if(!tileCache.has(k))tileCache.set(k,new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const x2=c.getContext('2d');x2.drawImage(i,0,0);const d=x2.getImageData(0,0,256,256).data,e=new Float32Array(65536);for(let j=0;j<65536;j++)e[j]=d[j*4]*256+d[j*4+1]+d[j*4+2]/256-32768;r(e)}catch(_){r(null)}};i.onerror=()=>r(null);i.src=`${TERR}${z}/${x}/${y}.png`}));
  return tileCache.get(k);
 }
-/* colorise une grille d'altitudes avec ombrage du relief */
-function paintElev(el,W,H,out,mpp,aux,shadeOnly){
- const p=out.data,k=1/Math.max(1,mpp),q=aux&&aux.data;
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+/* calculs lourds découpés en petites tranches : l'animation continue pendant les chargements */
+const yieldNow=()=>new Promise(r=>{const ch=new MessageChannel();ch.port1.onmessage=()=>r();ch.port2.postMessage(0)});
+async function sliced(n,fn,budget=6){let t0=performance.now();for(let i=0;i<n;i++){fn(i);if(performance.now()-t0>budget){await yieldNow();t0=performance.now()}}}
+const ANI=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+/* colorise une ligne d'altitudes avec ombrage du relief ; aux (si demandé) reçoit, pour le shader de la Terre,
+   la pente est-ouest (r), l'altitude (g), la profondeur (b) et la pente nord-sud (a) : le relief est ensuite éclairé par le vrai Soleil */
+function paintRow(el,W,H,out,mpp,aux,shadeOnly,B,y){
+ const p=out.data,k=1/Math.max(1,mpp),q=aux;
+ let pxx=1,pxy=1;if(q&&B){const lat=B.b-(y+.5)/H*(B.b-B.a);pxx=Math.max(50,(B.e-B.w)/W*111320*Math.cos(lat*D2R));pxy=(B.b-B.a)/H*111320}
+ const qy=(H-1-y)*W;
+ for(let x=0;x<W;x++){
   const i=y*W+x,e=el[i],c=hypso(e);
   const l=el[y*W+Math.max(0,x-1)],r=el[y*W+Math.min(W-1,x+1)],u=el[Math.max(0,y-1)*W+x],d=el[Math.min(H-1,y+1)*W+x];
   let s=((l-r)+(u-d))*k*(e<0?.25:1.6);s=Math.max(-.45,Math.min(.45,s));
   const m=1+s,o=i*4;
-  if(q){q[o]=m*127.5;q[o+1]=e>0?Math.min(255,e/5000*255):0;q[o+2]=e<0?Math.min(255,20+(-e)/8000*235):0;q[o+3]=255}
+  if(q){const oq=(qy+x)*4,land=e>0;q[oq]=land?128+127*Math.tanh((r-l)/(2*pxx)*6):128;q[oq+1]=land?Math.min(255,e/5000*255):0;q[oq+2]=e<0?Math.min(255,20+(-e)/8000*235):0;q[oq+3]=land?128+127*Math.tanh((u-d)/(2*pxy)*6):128}
   if(shadeOnly){if(e<0){p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=e<-5?120:60}else if(s<0){p[o]=p[o+1]=0;p[o+2]=20;p[o+3]=Math.min(255,-s*420)}else{p[o]=255;p[o+1]=250;p[o+2]=235;p[o+3]=Math.min(255,s*200)}continue}
   p[o]=Math.min(255,c[0]*m);p[o+1]=Math.min(255,c[1]*m);p[o+2]=Math.min(255,c[2]*m);p[o+3]=255;
  }
 }
+function paintElev(el,W,H,out,mpp,aux,shadeOnly){for(let y=0;y<H;y++)paintRow(el,W,H,out,mpp,aux,shadeOnly,null,y)}
 /* texture équirectangulaire stylisée pour une zone (ou le globe entier) */
 let elevGlobal=null;const EGW=1024,EGH=512;
 async function buildTerrain(B,W,H,z){
@@ -349,17 +370,19 @@ async function buildTerrain(B,W,H,z){
  for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++)jobs.push(terrTile(z,tx,ty).then(e=>tiles[tx+','+ty]=e));
  await Promise.all(jobs);
  const el=new Float32Array(W*H);
- for(let y=0;y<H;y++){const lat=B.b-(y+.5)/H*(B.b-B.a),my=merc(lat),ty=Math.floor(my/256),py=Math.min(255,Math.floor(my-ty*256));
+ await sliced(H,y=>{const lat=B.b-(y+.5)/H*(B.b-B.a),my=merc(lat),ty=Math.floor(my/256),py=Math.min(255,Math.floor(my-ty*256));
   for(let x=0;x<W;x++){const lon=B.w+(x+.5)/W*(B.e-B.w),mx=(lon+180)/360*n*256,tx=Math.floor(mx/256),px=Math.min(255,Math.floor(mx-tx*256));
-   const t=tiles[tx+','+ty];let e=t?t[py*256+px]:-3000;if(lat<-78)e=Math.max(e,2500);el[y*W+x]=e}}
+   const t=tiles[tx+','+ty];let e=t?t[py*256+px]:-3000;if(lat<-78)e=Math.max(e,2500);el[y*W+x]=e}});
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),img=x.createImageData(W,H);
- const c2=document.createElement('canvas');c2.width=W;c2.height=H;const x2c=c2.getContext('2d'),aux=x2c.createImageData(W,H);
+ const aux=new Uint8Array(W*H*4);
  const mpp=(B.e-B.w)/W*111000*Math.cos(((B.a+B.b)/2)*D2R)/30;
- paintElev(el,W,H,img,Math.max(1,mpp),aux);x2c.putImageData(aux,0,0);
+ await sliced(H,y=>paintRow(el,W,H,img,Math.max(1,mpp),aux,false,B,y));
  /* banquise et glaciers polaires */
- for(let y=0;y<H;y++){const lat=B.b-(y+.5)/H*(B.b-B.a);if(Math.abs(lat)<66)continue;for(let x2=0;x2<W;x2++){const i=y*W+x2,o=i*4;if(lat<-70||(lat>78&&el[i]<0)||(lat>60&&el[i]>0&&lat>72)){const v=lat<-70?245:228;img.data[o]=v-8;img.data[o+1]=v;img.data[o+2]=255}}}
+ await sliced(H,y=>{const lat=B.b-(y+.5)/H*(B.b-B.a);if(Math.abs(lat)<66)return;for(let x2=0;x2<W;x2++){const i=y*W+x2,o=i*4;if(lat<-70||(lat>78&&el[i]<0)||(lat>60&&el[i]>0&&lat>72)){const v=lat<-70?245:228;img.data[o]=v-8;img.data[o+1]=v;img.data[o+2]=255}}});
  x.putImageData(img,0,0);
- const t=new THREE.CanvasTexture(c);t.anisotropy=4;const ta=new THREE.CanvasTexture(c2);ta.anisotropy=4;return{tex:t,aux:ta,el,W,H};
+ const t=new THREE.CanvasTexture(c);t.anisotropy=ANI;
+ const ta=new THREE.DataTexture(aux,W,H,THREE.RGBAFormat);ta.magFilter=THREE.LinearFilter;ta.minFilter=THREE.LinearMipmapLinearFilter;ta.generateMipmaps=true;ta.anisotropy=ANI;ta.wrapS=THREE.RepeatWrapping;ta.needsUpdate=true;
+ return{tex:t,aux:ta,el,W,H};
 }
 async function buildGlobeTerrain(){
  const r=await buildTerrain({a:-90,b:90,w:-180,e:180},2048,1024,3);
@@ -389,70 +412,222 @@ const SSTR=[[-2,[0,40,255]],[6,[0,130,255]],[13,[90,200,255]],[18,[255,235,150]]
 function sstcol(t){if(t<=SSTR[0][0])return SSTR[0][1];for(let i=1;i<SSTR.length;i++)if(t<=SSTR[i][0]){const[a,ca]=SSTR[i-1],[b,cb]=SSTR[i],f=(t-a)/(b-a);return ca.map((v,j)=>v+(cb[j]-v)*f)}return SSTR[SSTR.length-1][1]}
 function sstTexture(f,W,H,B,sampler){const t=canvasTex(W,H),id=t.x.createImageData(W,H),p=id.data;for(let y=0;y<H;y++){const la=B.b-(y+.5)/H*(B.b-B.a);for(let x=0;x<W;x++){const lo=B.w+(x+.5)/W*(B.e-B.w),v=sampler(la,lo),i=(y*W+x)*4;if(!isNaN(v)){const c=sstcol(v);p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=255}}}t.x.putImageData(id,0,0);t.t.needsUpdate=true;return t.t}
 
-/* Terre : jour + nuit + crépuscule */
-const blankA=()=>{const t=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);t.needsUpdate=true;return t};
-const earthU={cloudT:{value:blankA()},cloudOn:{value:0},dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:mixU,sunDir};
-const earth=new THREE.Mesh(new THREE.SphereGeometry(1,128,96),new THREE.ShaderMaterial({uniforms:earthU,
- vertexShader:`varying vec2 vUv;varying vec3 vN;varying vec3 vP;void main(){vUv=uv;vN=normal;vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D dayT,nightT,styT,auxT,sstT,cloudT;uniform float mixA,auxOk,sstOn,cloudOn;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;varying vec3 vP;
- void main(){float d=dot(normalize(vN),sunDir);vec3 raw=texture2D(dayT,vUv).rgb;vec3 g=vec3(dot(raw,vec3(.3,.59,.11)));vec3 viv=clamp(mix(g,raw,1.55)*1.1,0.,1.);
- vec3 night=texture2D(nightT,vUv).rgb;vec4 ax=texture2D(auxT,vUv);float sea=auxOk*step(.06,ax.b);float shade=mix(1.,ax.r*2.,auxOk);float el=ax.g*5000.;float dep=clamp((ax.b-.078)/.92,0.,1.);
- float urb=smoothstep(.16,.55,dot(night,vec3(.3,.59,.11)))*(1.-sea);
- vec3 land=viv*mix(1.,shade,.9);float snowy=smoothstep(.6,.85,g.r);
- land=mix(land,vec3(.6,.4,.24)*shade,smoothstep(1100.,2800.,el)*.4*(1.-snowy)*auxOk);
- land=mix(land,vec3(.82,.76,.9)*shade,urb*.55);
- vec3 seaC=mix(vec3(.2,.88,.9),vec3(.05,.45,.88),smoothstep(0.,.025,dep));seaC=mix(seaC,vec3(.02,.08,.3),smoothstep(.025,.6,dep));seaC=mix(seaC,viv,.15);
- vec4 st=texture2D(sstT,vUv);float sw=sstOn*st.a*.5;
- vec3 real=mix(land,mix(seaC,st.rgb*mix(1.,.55,smoothstep(.1,.6,dep)),sw),sea);
- vec3 cart=texture2D(styT,vUv).rgb;cart=mix(cart,mix(cart,st.rgb,sw),sea);
- vec3 day=mixA<.5?raw:mixA<1.5?real:cart;
- float k=smoothstep(-.1,.1,d);vec3 dc=day*(.3+.85*clamp(d*1.4+.25,0.,1.));
- vec3 n=normalize(vN),V=normalize(cameraPosition-vP),Rf=reflect(-sunDir,n);float rv=max(dot(Rf,V),0.);
- float sp=(pow(rv,70.)*.55+pow(rv,9.)*.07)*sea*smoothstep(0.,.18,d);
- vec3 e=normalize(vec3(n.z,0.,-n.x)+vec3(1e-5,0.,0.)),nn=cross(n,e),sv=sunDir-d*n;float cl=max(.12,sqrt(1.-n.y*n.y)),hk=min(.006/max(d,.05),.04);
- vec2 off=vec2(dot(sv,e)/(6.2832*cl),dot(sv,nn)/3.1416)*hk;float sh=cloudOn*texture2D(cloudT,vUv+off).a*.42*smoothstep(0.,.2,d);
- dc*=1.-sh;dc+=vec3(1.,.93,.8)*sp;
- vec3 nc=pow(night,vec3(1.6))*vec3(1.25,1.,.7)*1.6+day*.05;
- vec3 c=mix(nc,dc,k);c+=vec3(1.,.42,.15)*.22*(1.-smoothstep(0.,.14,abs(d)));gl_FragColor=vec4(c,1.);}`}));
-scene.add(earth);
-buildGlobeTerrain().then(r=>{earthU.styT.value=r.tex;earthU.auxT.value=r.aux;earthU.auxOk.value=1;styReady=true;mixU.value=STYMIX[STY];if(L.temp.mesh.visible)drawTemp()}).catch(()=>{});
-loader.load(gibs('BlueMarble_ShadedRelief_Bathymetry',maxTex,'image/jpeg'),t=>{earthU.dayT.value=t},undefined,()=>status('Texture de la Terre indisponible.'));
-loader.load(gibs('VIIRS_Black_Marble',maxTex,'image/png'),t=>{earthU.nightT.value=t});
+/* ---------- grille météo mondiale (Open-Meteo) ---------- */
+const STEP=12,LATS=[],LONS=[];
+for(let la=-84;la<=84;la+=STEP)LATS.push(la);
+for(let lo=-180;lo<180;lo+=STEP)LONS.push(lo);
+const NX=LONS.length,NY=LATS.length;
+const grid={Pr:new Float32Array(NX*NY),T:new Float32Array(NX*NY),C:new Float32Array(NX*NY),P:new Float32Array(NX*NY),S:new Float32Array(NX*NY),U:new Float32Array(NX*NY),V:new Float32Array(NX*NY),W:new Int16Array(NX*NY),ok:false};
+const fin=(v,d)=>Number.isFinite(v)?v:d;
 
-/* atmosphère */
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.1,64,48),new THREE.ShaderMaterial({uniforms:{sunDir},side:THREE.BackSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+/* ---------- champs météo calculés par la carte graphique ----------
+   La grille (30 × 15 points) est envoyée telle quelle au GPU, lissée (interpolation bicubique) dans deux textures,
+   puis nuages, températures, pluie et isobares sont dessinés pixel par pixel. Deux heures sont gardées en mémoire
+   et mélangées en continu : les prévisions défilent sans à-coups. */
+const blankA=()=>{const t=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);t.needsUpdate=true;return t};
+function dataTex(w,h,lin,data){const t=new THREE.DataTexture(data||new Uint8Array(w*h*4),w,h,THREE.RGBAFormat);if(lin)t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true;return t}
+const G1=[dataTex(NX,NY),dataTex(NX,NY)],G2=[dataTex(NX,NY),dataTex(NX,NY)];
+const mkRT=(w,h)=>new THREE.WebGLRenderTarget(w,h,{wrapS:THREE.RepeatWrapping,wrapT:THREE.ClampToEdgeWrapping,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:true,depthBuffer:false,stencilBuffer:false});
+const R1=[mkRT(1024,512),mkRT(1024,512)],R2=[mkRT(512,256),mkRT(512,256)];
+/* bruit des nuages : texture qui se répète, valeur (r) et pentes (g, b), calculée par tranches au démarrage */
+/* texture de bruit (relief des nuages) : bruit de gradient fractal, raccordé sur les bords, + ses pentes (g, b) pour l'éclairage */
+const noiseTex=(()=>{const N=512,d=new Uint8Array(N*N*4),t=new THREE.DataTexture(d,N,N,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;
+ const v=new Float32Array(N*N),G=(i,j,p)=>{const a=hash(((i%p)+p)%p+p*131,((j%p)+p)%p+p*17)*6.2832;return[Math.cos(a),Math.sin(a)]},
+  pn=(x,y,p)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*fx*(fx*(fx*6-15)+10),w=fy*fy*fy*(fy*(fy*6-15)+10);
+   const g00=G(xi,yi,p),g10=G(xi+1,yi,p),g01=G(xi,yi+1,p),g11=G(xi+1,yi+1,p),a=g00[0]*fx+g00[1]*fy,b=g10[0]*(fx-1)+g10[1]*fy,c=g01[0]*fx+g01[1]*(fy-1),e=g11[0]*(fx-1)+g11[1]*(fy-1);
+   return a+(b-a)*u+(c-a)*w+(a-b-c+e)*u*w};
+ (async()=>{let s1=0,s2=0;await sliced(N,y=>{for(let x=0;x<N;x++){let s=0,a=1,f=8;for(let o=0;o<5;o++){s+=a*pn(x/N*f,y/N*f,f);a*=.52;f*=2}v[y*N+x]=s;s1+=s;s2+=s*s}});
+  const m=s1/(N*N),sd=Math.sqrt(Math.max(1e-6,s2/(N*N)-m*m)),k=.17/sd;
+  for(let i=0;i<N*N;i++)v[i]=Math.max(0,Math.min(1,.5+(v[i]-m)*k));
+  await yieldNow();
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,o=i*4,gx=(v[y*N+(x+1)%N]-v[y*N+(x+N-1)%N])*N/40,gy=(v[((y+1)%N)*N+x]-v[((y+N-1)%N)*N+x])*N/40;
+   d[o]=v[i]*255;d[o+1]=128+Math.max(-127,Math.min(127,gx*127));d[o+2]=128+Math.max(-127,Math.min(127,gy*127));d[o+3]=255}
+  t.needsUpdate=true})();
+ return t})();
+const fU={u1a:{value:R1[0].texture},u1b:{value:R1[1].texture},u2a:{value:R2[0].texture},u2b:{value:R2[1].texture},fm:{value:0},noiseT:{value:noiseTex},ftime:{value:0},flowK:{value:1}};
+/* lissage bicubique de la grille vers les textures du GPU (r,g = valeur sur 16 bits pour la température et la pression) */
+const upU={g:{value:null},mode:{value:0}},upScene=new THREE.Scene(),upCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+upScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:upU,depthTest:false,depthWrite:false,
+ vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+ fragmentShader:`uniform sampler2D g;uniform float mode;varying vec2 vUv;const vec2 N=vec2(${NX}.,${NY}.);
+ vec4 tp(float ix,float iy){ix=mod(ix,N.x);iy=clamp(iy,0.,N.y-1.);vec4 c=texture2D(g,vec2((ix+.5)/N.x,(iy+.5)/N.y));return mode<.5?vec4((c.r*255.+c.g)/255.,(c.b*255.+c.a)/255.,0.,0.):c;}
+ vec4 cw(float t){float t2=t*t,t3=t2*t;return vec4(-.5*t3+t2-.5*t,1.5*t3-2.5*t2+1.,-1.5*t3+2.*t2+.5*t,.5*t3-.5*t2);}
+ vec4 rw(float x0,float y,vec4 w){return tp(x0-1.,y)*w.x+tp(x0,y)*w.y+tp(x0+1.,y)*w.z+tp(x0+2.,y)*w.w;}
+ void main(){float gx=vUv.x*360./${STEP}.,gy=(vUv.y*180.-90.-(${LATS[0]}.))/${STEP}.;float x0=floor(gx),y0=floor(gy);vec4 wx=cw(gx-x0),wy=cw(gy-y0);
+  vec4 s=rw(x0,y0-1.,wx)*wy.x+rw(x0,y0,wx)*wy.y+rw(x0,y0+1.,wx)*wy.z+rw(x0,y0+2.,wx)*wy.w;
+  float la=abs(vUv.y*180.-90.);if(la>78.){vec4 m=vec4(0.);float ey=vUv.y>.5?N.y-1.:0.;for(int i=0;i<${NX};i++)m+=tp(float(i),ey);s=mix(s,m/N.x,smoothstep(79.,88.,la));}
+  if(mode<.5){vec2 v=clamp(s.xy,0.,.99998)*255.;gl_FragColor=vec4(floor(v.x)/255.,fract(v.x),floor(v.y)/255.,fract(v.y));}else gl_FragColor=clamp(s,0.,1.);}`})));
+function upsample(src,dst,mode){upU.g.value=src;upU.mode.value=mode;const p=renderer.getRenderTarget();renderer.setRenderTarget(dst);renderer.render(upScene,upCam);renderer.setRenderTarget(p)}
+function enc16(v,a,o){v=Math.max(0,Math.min(.99998,v))*255;const h=Math.floor(v);a[o]=h;a[o+1]=Math.round((v-h)*255)}
+const b255=v=>Math.round(Math.max(0,Math.min(1,v))*255);
+function packSlot(k,D){const a=G1[k].image.data,b=G2[k].image.data,n=NX*NY;
+ for(let j=0;j<n;j++){const o=j*4;enc16((fin(D.T[j],0)+90)/160,a,o);enc16((fin(D.Pr[j],1013)-900)/200,a,o+2);
+  b[o]=b255(fin(D.C[j],0)/100);b[o+1]=b255(Math.sqrt(Math.max(0,Math.min(20,fin(D.P[j],0)))/20));b[o+2]=b255(fin(D.U[j],0)/300+.5);b[o+3]=b255(fin(D.V[j],0)/300+.5)}
+ G1[k].needsUpdate=G2[k].needsUpdate=true;upsample(G1[k],R1[k],0);upsample(G2[k],R2[k],1)}
+const SLOT=[null,null];
+/* heure fractionnaire hf : heure entière h0 dans une texture, h0+1 dans l'autre, mélange fm */
+function showFields(hf){const max=hgrid?hgrid.max:0,h0=Math.min(max,Math.floor(hf+1e-6)),h1=Math.min(max,h0+1);
+ let a=SLOT.indexOf(h0);if(a<0){a=SLOT[0]===h1&&h1!==h0?1:0;packSlot(a,hourData(h0));SLOT[a]=h0}
+ let b=a;if(h1!==h0){b=1-a;if(SLOT[b]!==h1){packSlot(b,hourData(h1));SLOT[b]=h1}}
+ fU.u1a.value=R1[a].texture;fU.u1b.value=R1[b].texture;fU.u2a.value=R2[a].texture;fU.u2b.value=R2[b].texture;fU.fm.value=h1>h0?Math.max(0,Math.min(1,hf-h0)):0}
+const invalidateFields=()=>{SLOT[0]=SLOT[1]=null};
+/* température de l'eau (valeur × validité, a = validité) pour le calque des températures */
+const sstGridTex=dataTex(NX,NY,true);sstGridTex.wrapS=THREE.RepeatWrapping;
+const SMAP=new THREE.Vector4(1/360,.5+.5/NX,1/(STEP*NY),(-LATS[0]/STEP+.5)/NY);
+function packSST(d,arr){for(let j=0;j<arr.length;j++){const v=arr[j],ok=Number.isFinite(v);d[j*4]=ok?b255((v+2)/37):0;d[j*4+1]=d[j*4+2]=0;d[j*4+3]=ok?255:0}}
+const tRamp=dataTex(256,1,true);
+function fillRamp(){const d=tRamp.image.data;for(let i=0;i<256;i++){const c=tcol(-35+i/255*77);d[i*4]=c[0];d[i*4+1]=c[1];d[i*4+2]=c[2];d[i*4+3]=255}tRamp.needsUpdate=true}
+
+/* morceaux de shaders communs */
+const GL_F=`uniform sampler2D u1a,u1b,u2a,u2b,noiseT;uniform float fm,ftime,flowK;
+float dec(vec2 c){return (c.x*255.+c.y)/255.;}
+vec4 F1(vec2 u){vec4 a=texture2D(u1a,u);return fm>0.?mix(a,texture2D(u1b,u),fm):a;}
+vec4 F2(vec2 u){vec4 a=texture2D(u2a,u);return fm>0.?mix(a,texture2D(u2b,u),fm):a;}
+vec3 nz(vec2 u){vec2 q=vec2(u.x*2.,u.y);
+ vec4 a=texture2D(noiseT,mat2(1.,-1.,1.,1.)*q),b=texture2D(noiseT,mat2(3.,1.,-1.,3.)*q+vec2(.31,.17));return vec3(a.r*.66+b.r*.34,(a.g-.5)*.7+(b.g-.5)*.8,(a.b-.5)*.7+(b.b-.5)*.8);}
+/* près des pôles, la texture est lue en projection polaire (sinon elle converge en étoile) */
+vec3 nzPole(vec2 g){float r=(.5-abs(g.y-.5)),lo=g.x*6.2832;return nz(vec2(cos(lo)*.5,sin(lo))*r+(g.y>.5?vec2(.37,.11):vec2(.71,.53)));}
+vec3 nzFlow(vec2 g,vec2 wv){float la=abs(g.y-.5)*180.;vec3 m=vec3(.5,0.,0.);
+ if(la<80.){float cl=max(.2,cos((g.y-.5)*3.14159));vec2 fl=vec2(wv.x/cl,wv.y*2.)*.00025*flowK;
+  float t=ftime/16.,p0=fract(t),p1=fract(t+.5),w=abs(1.-2.*p0);m=mix(nz(g-fl*p0),nz(g-fl*p1+vec2(.5,.27)),w);
+  m.x=.5+(m.x-.5)/sqrt(w*w+(1.-w)*(1.-w));}
+ if(la>70.)m=mix(m,nzPole(g),smoothstep(70.,80.,la));return m;}
+float cloudCov(float c,float n){return clamp(((c*1.12+(n-.5)*1.25)-.36)*1.45,0.,1.);}
+/* version allégée (ombre des nuages au sol) : même texture, même mouvement, deux lectures seulement */
+float cloudA(vec2 g){vec4 f=F2(g);vec2 wv=(f.ba-.5)*300.;float cl=max(.2,cos((g.y-.5)*3.14159));vec2 fl=vec2(wv.x/cl,wv.y*2.)*.00025*flowK;
+ float t=ftime/16.,p0=fract(t),p1=fract(t+.5),w=abs(1.-2.*p0);mat2 R=mat2(1.,-1.,1.,1.);vec2 q0=g-fl*p0,q1=g-fl*p1+vec2(.5,.27);
+ float n=mix(texture2D(noiseT,R*vec2(q0.x*2.,q0.y)).r,texture2D(noiseT,R*vec2(q1.x*2.,q1.y)).r,w);n=.5+(n-.5)/sqrt(w*w+(1.-w)*(1.-w));float la=abs(g.y-.5)*180.;if(la>70.)n=mix(n,nzPole(g).x,smoothstep(70.,80.,la));return cloudCov(f.r,n);}
+`;
+const OV_VS=`varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const OV_HEAD=GL_F+`uniform vec3 sunDir;uniform float op,dim,mask,isPatch;uniform vec4 bx,pbox;varying vec2 vUv;varying vec3 vN;
+vec2 lonlat(){return isPatch>.5?vec2(mix(pbox.z,pbox.w,vUv.x),mix(pbox.x,pbox.y,vUv.y)):vec2(vUv.x*360.-180.,vUv.y*180.-90.);}
+vec2 guv(vec2 ll){return isPatch>.5?vec2((ll.x+180.)/360.,(ll.y+90.)/180.):vUv;}
+bool masked(vec2 ll){return mask>.5&&ll.y>bx.x&&ll.y<bx.y&&ll.x>bx.z&&ll.x<bx.w;}
+float lightK(){return mix(1.-dim,1.,smoothstep(-.1,.2,dot(normalize(vN),sunDir)));}
+`;
+const OV_FRAG={
+ /* nuages : couverture du modèle + texture qui avance avec le vent, modelé éclairé par le Soleil, teintes du couchant */
+ clouds:OV_HEAD+`void main(){vec2 ll=lonlat();if(masked(ll))discard;vec2 g=guv(ll);vec4 f=F2(isPatch>.5?vUv:g);vec3 m=nzFlow(g,(f.ba-.5)*300.);float a=cloudCov(f.r,m.x);if(a<.004)discard;
+ vec3 N=normalize(vN),E=normalize(vec3(N.z,0.,-N.x)+vec3(1e-5,0.,0.)),NO=normalize(vec3(0.,1.,0.)-N*N.y+vec3(0.,0.,1e-5));
+ float d=dot(N,sunDir);vec3 cn=normalize(N-(m.y*E+m.z*NO)*.55*smoothstep(.1,.8,a));float dc=dot(cn,sunDir);
+ vec3 col=vec3(.97,.98,1.)*(.86+.1*m.x+.08*a)*clamp(1.+(dc-d)*1.1,.8,1.12);
+ float tw=smoothstep(.24,.0,d)*smoothstep(-.14,.0,d);col=mix(col,col*vec3(1.08,.7,.55),tw*.6);
+ col=mix(col,col*vec3(.8,.86,1.),(1.-smoothstep(-.05,.3,d))*.45);
+ gl_FragColor=vec4(col*lightK(),a*.92*op);}`,
+ /* températures : air sur les terres, eau sur les mers */
+ temp:OV_HEAD+`uniform sampler2D ramp,sstV,auxT;uniform vec4 smap;uniform float auxOk;
+ void main(){vec2 ll=lonlat();if(masked(ll))discard;vec2 fu=isPatch>.5?vUv:guv(ll);float T=dec(F1(fu).rg)*160.-90.;
+ vec4 ax=texture2D(auxT,vUv);float sea=auxOk*step(.06,ax.b);vec4 s=texture2D(sstV,isPatch>.5?vUv:vec2(ll.x*smap.x+smap.y,ll.y*smap.z+smap.w));
+ if(sea>.5&&s.a>.08)T=s.r/s.a*37.-2.;vec3 c=texture2D(ramp,vec2(clamp((T+35.)/77.,0.,1.)*.996+.002,.5)).rgb;gl_FragColor=vec4(c*lightK(),.67*op);}`,
+ /* pluie : image satellite NASA (maintenant) ou modèle (prévisions), couleurs façon radar, neige en blanc bleuté */
+ rain:OV_HEAD+`uniform sampler2D satT;uniform float src,sw;
+ vec3 rr(float p){vec3 c=mix(vec3(.26,.56,1.),vec3(.2,.86,.5),smoothstep(.1,1.,p));c=mix(c,vec3(1.,.86,.22),smoothstep(1.,4.,p));c=mix(c,vec3(1.,.42,.14),smoothstep(4.,10.,p));return mix(c,vec3(.86,.12,.6),smoothstep(10.,20.,p));}
+ void main(){vec2 ll=lonlat();if(masked(ll))discard;vec4 c;
+ if(src<.5)c=texture2D(satT,vUv);
+ else{vec2 fu=isPatch>.5?vUv:guv(ll);vec4 f=F2(fu);float pr=f.g*f.g*20.;if(pr<.05)discard;float T=dec(F1(fu).rg)*160.-90.;vec3 m=nzFlow(guv(ll),(f.ba-.5)*300.);
+  vec3 col=T<.6?mix(vec3(.74,.93,1.),vec3(1.),smoothstep(.5,3.,pr)):rr(pr);c=vec4(col,smoothstep(.05,.5,pr)*(.5+.5*smoothstep(.3,.72,m.x))*.85);}
+ gl_FragColor=vec4(c.rgb*lightK(),c.a*op*sw);}`
+};
+function fieldOverlay(kind,r,dim,geo,pu){
+ const P=!!geo,u=Object.assign({sunDir,op:{value:1},dim:{value:dim},mask:{value:P?0:1},bx:MB,isPatch:{value:P?1:0},pbox:P?pu.pbox:{value:new THREE.Vector4()},noiseT:fU.noiseT,ftime:fU.ftime,flowK:fU.flowK},
+  P?{u1a:pu.u1,u1b:pu.u1,u2a:pu.u2,u2b:pu.u2,fm:{value:0}}:{u1a:fU.u1a,u1b:fU.u1b,u2a:fU.u2a,u2b:fU.u2b,fm:fU.fm});
+ if(kind==='temp')Object.assign(u,{ramp:{value:tRamp},sstV:P?pu.sst:{value:sstGridTex},smap:{value:SMAP},auxT:P?frU.auxT:earthU.auxT,auxOk:P?frU.auxOk:earthU.auxOk});
+ if(kind==='rain')Object.assign(u,{satT:P?{value:blankA()}:{value:blankA()},src:{value:1},sw:{value:1}});
+ const m=new THREE.Mesh(geo||new THREE.SphereGeometry(r,128,96),new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,vertexShader:OV_VS,fragmentShader:OV_FRAG[kind]}));
+ scene.add(m);return{mesh:m,u};
+}
+
+/* Terre : jour + nuit + crépuscule, relief éclairé par le vrai Soleil, ombre des nuages */
+const earthU={isG:{value:1},cloudOn:{value:0},dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:mixU,sunDir,relK:{value:7},
+ u2a:fU.u2a,u2b:fU.u2b,fm:fU.fm,noiseT:fU.noiseT,ftime:fU.ftime,flowK:fU.flowK};
+const earth=new THREE.Mesh(new THREE.SphereGeometry(1,160,120),new THREE.ShaderMaterial({uniforms:earthU,
+ vertexShader:`varying vec2 vUv;varying vec3 vN;varying vec3 vP;void main(){vUv=uv;vN=normal;vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform sampler2D dayT,nightT,styT,auxT,sstT;uniform float mixA,auxOk,sstOn,cloudOn,relK,isG;uniform vec3 sunDir;
+ ${GL_F}varying vec2 vUv;varying vec3 vN;varying vec3 vP;
+ void main(){vec3 n=normalize(vN);float d=dot(n,sunDir);vec3 raw=texture2D(dayT,vUv).rgb;float lum=dot(raw,vec3(.3,.59,.11));vec3 viv=clamp(mix(vec3(lum),raw,1.62)*1.1,0.,1.);
+ vec3 night=texture2D(nightT,vUv).rgb;vec4 ax=texture2D(auxT,vUv);float sea=auxOk*step(.06,ax.b);float el=ax.g*5000.;float dep=clamp((ax.b-.078)/.92,0.,1.);
+ vec3 e=normalize(vec3(n.z,0.,-n.x)+vec3(1e-5,0.,0.)),no=normalize(vec3(0.,1.,0.)-n*n.y+vec3(0.,0.,1e-5));
+ vec2 q=clamp(ax.ra*2.-1.,-.995,.995);vec2 gr=.5*log((1.+q)/(1.-q))/6.;float land=auxOk*(1.-sea);
+ vec3 nr=normalize(n-land*relK*(gr.x*e+gr.y*no));float dr=dot(nr,sunDir);float rel=clamp(1.+(dr-d)*1.6,.38,1.6);
+ float urb=smoothstep(.16,.55,dot(night,vec3(.3,.59,.11)))*(1.-sea);
+ vec3 lnd=viv;float snowy=smoothstep(.6,.85,lum);
+ float veg=clamp((raw.g-max(raw.r,raw.b))*7.,0.,1.);lnd=mix(lnd,lnd*vec3(.86,1.1,.78),veg*.5);
+ float des=clamp((raw.r-raw.b)*2.6-.25,0.,1.)*(1.-veg)*(1.-snowy);lnd=mix(lnd,lnd*vec3(1.1,.98,.82),des*.4);
+ lnd=mix(lnd,vec3(.62,.44,.3),smoothstep(1100.,2800.,el)*.3*(1.-snowy)*auxOk);lnd=mix(lnd,lnd*.8+vec3(.1),urb*.18);
+ vec3 seaC=mix(vec3(.12,.7,.78),vec3(.04,.42,.8),smoothstep(0.,.03,dep));seaC=mix(seaC,vec3(.03,.24,.62),smoothstep(.01,.14,dep));seaC=mix(seaC,vec3(.025,.13,.42),smoothstep(.1,.6,dep));seaC=mix(seaC,vec3(.015,.07,.28),smoothstep(.35,.85,dep));seaC=mix(seaC,viv,.12);
+ vec4 st=sstOn>0.?texture2D(sstT,vUv):vec4(0.);float sw=sstOn*st.a*.5;
+ vec3 real=mix(lnd,mix(seaC,st.rgb*mix(1.,.55,smoothstep(.1,.6,dep)),sw),sea);
+ vec3 day=raw;if(mixA>1.5){vec3 cart=texture2D(styT,vUv).rgb;day=mix(cart,mix(cart,st.rgb,sw),sea);}else if(mixA>.5)day=real;float rk=(mixA<.5?.5:mixA<1.5?1.:0.)*land;
+ float k=smoothstep(-.1,.1,mix(d,dr,.6*rk));vec3 dc=day*(.3+.85*clamp(d*1.4+.25,0.,1.))*mix(1.,rel,rk);
+ vec3 V=normalize(cameraPosition-vP),Rf=reflect(-sunDir,n);float rv=max(dot(Rf,V),0.);
+ float sp=(pow(rv,70.)*.55+pow(rv,9.)*.07)*sea*smoothstep(0.,.18,d);
+ vec3 sv=sunDir-d*n;float cl=max(.12,sqrt(1.-n.y*n.y)),hk=min(.006/max(d,.05),.04);
+ vec2 off=vec2(dot(sv,e)/(6.2832*cl),dot(sv,no)/3.1416)*hk;vec2 gu=isG>.5?vUv:vec2(fract(atan(n.z,-n.x)/6.2832),asin(clamp(n.y,-1.,1.))/3.1416+.5);float sh=cloudOn>0.?cloudOn*cloudA(gu+off)*.42*smoothstep(0.,.2,d):0.;
+ dc*=1.-sh;dc+=vec3(1.,.9,.72)*sp;
+ vec3 nl=pow(night,vec3(1.5));vec3 nc=mix(nl,vec3(dot(nl,vec3(.3,.59,.11))),.3)*vec3(1.32,1.,.6)*1.8+day*.05+vec3(.003,.007,.018);
+ vec3 c=mix(nc,dc,k);c+=mix(vec3(1.,.34,.2),vec3(1.,.56,.3),smoothstep(-.1,.1,d))*.21*(1.-smoothstep(0.,.16,abs(d)));
+ float fr=pow(1.-max(dot(n,V),0.),3.);c=mix(c,mix(vec3(1.,.52,.38),vec3(.38,.66,1.),smoothstep(-.05,.35,d)),fr*.45*smoothstep(-.2,.15,d));
+ gl_FragColor=vec4(c,1.);}`}));
+scene.add(earth);
+buildGlobeTerrain().then(r=>{earthU.styT.value=r.tex;earthU.auxT.value=r.aux;earthU.auxOk.value=1;styReady=true;mixU.value=STYMIX[STY]}).catch(()=>{});
+loader.load(gibs('BlueMarble_ShadedRelief_Bathymetry',maxTex,'image/jpeg'),t=>{t.anisotropy=ANI;earthU.dayT.value=t},undefined,()=>status('Texture de la Terre indisponible.'));
+loader.load(gibs('VIIRS_Black_Marble',maxTex,'image/png'),t=>{t.anisotropy=ANI;earthU.nightT.value=t});
+
+/* atmosphère : bleu côté jour, liseré orangé au crépuscule, très léger côté nuit */
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.1,96,64),new THREE.ShaderMaterial({uniforms:{sunDir},side:THREE.BackSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
  vertexShader:`varying vec3 vN;varying vec3 vW;void main(){vN=normalize(normalMatrix*normal);vW=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform vec3 sunDir;varying vec3 vN;varying vec3 vW;void main(){float i=pow(clamp(.72+dot(vN,vec3(0,0,1.)),0.,1.),4.);float l=.25+.75*smoothstep(-.3,.3,dot(normalize(vW),sunDir));gl_FragColor=vec4(vec3(.35,.6,1.)*i*l*1.4,1.);}`})));
+ fragmentShader:`uniform vec3 sunDir;varying vec3 vN;varying vec3 vW;void main(){float i=pow(clamp(.72+dot(vN,vec3(0,0,1.)),0.,1.),4.);float s=dot(normalize(vW),sunDir);float l=.18+.82*smoothstep(-.3,.3,s);
+ vec3 c=mix(vec3(.3,.55,1.),vec3(.4,.75,1.),smoothstep(.2,.8,s));c=mix(c,vec3(1.,.45,.38),(1.-smoothstep(0.,.32,abs(s+.04)))*.75);gl_FragColor=vec4(c*i*l*1.45,1.);}`})));
 
 /* calques transparents posés sur le globe */
 const MB={value:new THREE.Vector4(0,0,0,0)};
 function overlay(r,dim,blend,geo){
  const u={tex:{value:blank()},sunDir,op:{value:1},dim:{value:dim},mask:{value:geo?0:1},bx:MB};
  const m=new THREE.Mesh(geo||new THREE.SphereGeometry(r,128,96),new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,blending:blend||THREE.NormalBlending,
-  vertexShader:`varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  vertexShader:OV_VS,
   fragmentShader:`uniform sampler2D tex;uniform vec3 sunDir;uniform float op,dim,mask;uniform vec4 bx;varying vec2 vUv;varying vec3 vN;
   void main(){if(mask>.5){float lo=vUv.x*360.-180.,la=vUv.y*180.-90.;if(la>bx.x&&la<bx.y&&lo>bx.z&&lo<bx.w)discard;}vec4 c=texture2D(tex,vUv);float l=mix(1.-dim,1.,smoothstep(-.1,.2,dot(normalize(vN),sunDir)));gl_FragColor=vec4(c.rgb*l,c.a*op);}`}));
  scene.add(m);return{mesh:m,u};
 }
+/* vent : traînées lumineuses qui glissent le long des lignes de courant, couleur selon la force du vent */
+const windOp={value:1},RIB=[];
+function windMat(){const u={time:timeU,wid:{value:.003},px:{value:2.4},op:windOp,xf:{value:0},rate:{value:.28},trail:{value:.55},sunDir};RIB.push({u});
+ return{u,m:new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
+ vertexShader:`attribute vec3 perp;attribute float side,s,seed,spd;uniform float wid,time,rate,trail;varying float vA,vS;varying vec3 vC;
+ vec3 wc(float v){vec3 c=mix(vec3(.35,.7,1.),vec3(.37,.95,1.),smoothstep(0.,15.,v));c=mix(c,vec3(.71,1.,.23),smoothstep(15.,30.,v));c=mix(c,vec3(1.,.84,.1),smoothstep(30.,45.,v));c=mix(c,vec3(1.,.48,.1),smoothstep(45.,65.,v));c=mix(c,vec3(1.,.18,.58),smoothstep(65.,90.,v));return mix(c,vec3(.78,.49,1.),smoothstep(90.,120.,v));}
+ void main(){float h=fract(time*rate+seed)*(1.+trail),dd=h-s,a=dd>0.&&dd<trail?pow(1.-dd/trail,1.4)*smoothstep(0.,.025,dd):0.;
+  vA=a;vS=side;vC=wc(spd);gl_Position=projectionMatrix*modelViewMatrix*vec4(position+perp*side*wid*(.35+.65*a),1.);}`,
+ fragmentShader:`uniform float op,xf;varying float vA,vS;varying vec3 vC;void main(){float a=vA*(1.-smoothstep(.45,1.,abs(vS)))*op*xf;if(a<.003)discard;gl_FragColor=vec4(mix(vC,vec3(1.),.25*vA),min(1.,a*1.1));}`})}}
+const WM=[windMat(),windMat()],windGroup=new THREE.Group();scene.add(windGroup);
+const windMesh=WM.map(w=>{const m=new THREE.Mesh(new THREE.BufferGeometry(),w.m);m.renderOrder=7;m.frustumCulled=false;windGroup.add(m);return m});
+let windCur=0,windFade=null,windDirty=false,windAt=0;
 const L={
- temp:overlay(1.003,.2),
+ temp:fieldOverlay('temp',1.003,.2),
  snow:overlay(1.004,.55),
- rain:overlay(1.006,.15),
- clouds:overlay(1.012,.82),
- wind:overlay(1.009,0,THREE.AdditiveBlending),
+ rain:fieldOverlay('rain',1.006,.15),
+ clouds:fieldOverlay('clouds',1.012,.82),
+ wind:{mesh:windGroup,u:{op:windOp}},
  air:overlay(1.0032,.2),
  aq:overlay(1.0033,.2),
  storm:overlay(1.0075,.1)
 };
 L.air.u.mask.value=0;L.aq.u.mask.value=0;L.storm.u.mask.value=0;
-/* fondus : mesh + uniform op ; fadeTo(...) puis stepFades() à chaque image */
+for(const[k,o]of Object.entries({temp:1,air:1,aq:1,snow:2,rain:4,storm:5,clouds:6}))L[k].mesh.renderOrder=o;
+/* isobares tracées directement par le GPU : lignes nettes, qui se déforment en douceur quand on avance dans le temps */
+const presU=Object.assign({sunDir,op:{value:.92},px:{value:1.8*PR}},{u1a:fU.u1a,u1b:fU.u1b,u2a:fU.u2a,u2b:fU.u2b,fm:fU.fm,noiseT:fU.noiseT,ftime:fU.ftime,flowK:fU.flowK});
+const presLines=new THREE.Mesh(new THREE.SphereGeometry(1.0065,192,128),new THREE.ShaderMaterial({uniforms:presU,transparent:true,depthWrite:false,extensions:{derivatives:true},vertexShader:OV_VS,
+ fragmentShader:GL_F+`uniform vec3 sunDir;uniform float op,px;varying vec2 vUv;varying vec3 vN;
+ vec3 pc(float p){vec3 c1=vec3(1.,.176,.584),c2=vec3(1.,.76,.1),c3=vec3(.373,.949,1.);return p<=1015.?mix(c1,c2,clamp((p-985.)/30.,0.,1.)):mix(c2,c3,clamp((p-1015.)/22.,0.,1.));}
+ void main(){float lat=vUv.y*180.-90.;if(abs(lat)>84.)discard;float v=(dec(F1(vUv).ba)*200.+900.)/5.;float w=max(fwidth(v),1e-5),dd=abs(fract(v+.5)-.5)/w;
+  float a=1.-smoothstep(px*.5-.6,px*.5+.6,dd);if(a<.01||w>.6)discard;gl_FragColor=vec4(pc(floor(v+.5)*5.),a*op*(1.-smoothstep(78.,84.,abs(lat))));}`}));
+presLines.renderOrder=8;presLines.visible=false;scene.add(presLines);
+/* fondus : mesh + uniform op ; fadeTo(...) puis stepFades(dt) à chaque image (vitesse indépendante de l'écran) */
 const fading=new Set();
 function fadeTo(mesh,u,on,base=1){if(!mesh)return;const d=mesh.userData;d.fu=u;d.fb=base;const t=on?1:0;
  if(on&&!mesh.visible){u.op.value=0;mesh.visible=true}if(!on&&!mesh.visible){d.ft=0;return}if(d.ft===t&&!fading.has(mesh)&&(on?u.op.value>=base*.99:true))return;d.ft=t;fading.add(mesh)}
-function stepFades(){for(const m of fading){const d=m.userData,cur=d.fu.op.value/d.fb,nx=cur+(d.ft-cur)*.14;
- if(Math.abs(d.ft-nx)<.015){d.fu.op.value=d.ft*d.fb;fading.delete(m);if(!d.ft)m.visible=false}else d.fu.op.value=nx*d.fb}}
+function stepFades(dt){const k=1-Math.exp(-dt*7.5);for(const m of fading){const d=m.userData,cur=d.fu.op.value/d.fb,nx=cur+(d.ft-cur)*k;
+ if(Math.abs(d.ft-nx)<.012){d.fu.op.value=d.ft*d.fb;fading.delete(m);if(!d.ft)m.visible=false}else d.fu.op.value=nx*d.fb}}
 const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);return{c,x:c.getContext('2d'),t}};
-
 
 /* ---------- interface des calques ---------- */
 const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['borders','Frontières',true,'#f4f1e8'],['pres','Pression',true,'#9ad7ff'],['air',"Masses d'air",false,'#7cf2c8'],['storm','Orages',false,'#ffb347'],['aq',"Qualité de l'air",false,'#8ee66b'],['quakes','Séismes',false,'#ff6b8b'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
@@ -468,7 +643,7 @@ function applyLayers(){
  fadeTo(L.air.mesh,L.air.u,isOn('air')&&airGrid.ok);fadeTo(L.storm.mesh,L.storm.u,isOn('storm')&&airGrid.ok);if(isOn('air')||isOn('storm'))loadAir();
  fadeTo(L.aq.mesh,L.aq.u,isOn('aq')&&aqGrid.ok);if(isOn('aq'))loadAQ();
  fadeTo(quakePts,quakeU,isOn('quakes'));if(isOn('quakes'))loadQuakes();
- fadeTo(presLines,presU,isOn('pres'),.92);$('#plabels').style.display=isOn('pres')?'':'none';
+ fadeTo(presLines,presU,isOn('pres')&&presOk,.92);$('#plabels').style.display=isOn('pres')?'':'none';
  fadeTo(bordLines,bordU,isOn('borders'),.62);if(isOn('borders'))loadBorders();
  flakes.visible=isOn('flakes');
  for(const m of auroraShells)m.visible=isOn('aurora');sstOnU.value=isOn('sst')?1:0;fieldGroup.visible=isOn('magnet');
@@ -492,15 +667,15 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip[data-k]
 /* palette de températures */
 const TST=[[-35,[120,0,255]],[-20,[60,70,255]],[-8,[0,170,255]],[0,[0,235,225]],[7,[40,240,110]],[14,[200,250,40]],[20,[255,222,0]],[26,[255,140,0]],[33,[255,40,60]],[42,[190,0,120]]];
 function tcol(t){if(t<=TST[0][0])return TST[0][1];for(let i=1;i<TST.length;i++)if(t<=TST[i][0]){const[a,ca]=TST[i-1],[b,cb]=TST[i],f=(t-a)/(b-a);return ca.map((v,j)=>v+(cb[j]-v)*f)}return TST[TST.length-1][1]}
-const tcss=t=>`rgb(${tcol(t).map(Math.round)})`;
+const tcss=t=>`rgb(${tcol(t).map(Math.round)})`;fillRamp();
 const TRAMP=`linear-gradient(90deg,${TST.map(([t,c])=>`rgb(${c}) ${(t+35)/77*100}%`).join(',')})`;
 function drawLegend(){
  const parts=[];
  if(isOn('temp'))parts.push(`<div class="lg-t"><span>Température</span></div><div class="ramp" style="background:${TRAMP}"></div><div class="scale"><span>-35°</span><span>-15°</span><span>0°</span><span>15°</span><span>30°</span><span>42°</span></div><div class="scale"><span>Sur les océans : température de l'eau</span></div>`);
  else if(isOn('air'))parts.push(`<div class="lg-t"><span>Masses d'air</span><span style="color:var(--mute)">chaleur et humidité vers 1 500 m</span></div><div class="ramp" style="background:${ARAMP}"></div><div class="scale"><span>arctique</span><span>polaire</span><span>tempéré</span><span>tropical</span><span>équatorial</span></div>`);
  else if(isOn('aq'))parts.push(`<div class="lg-t"><span>Qualité de l'air</span><span style="color:var(--mute)">indice européen</span></div><div class="ramp" style="background:${QRAMP}"></div><div class="scale"><span>bon</span><span>moyen</span><span>mauvais</span><span>très mauvais</span></div>`);
- else if(isOn('rain'))parts.push(`<div class="lg-t"><span>Pluie</span><span style="color:var(--mute)">satellite NASA</span></div><div class="ramp" style="background:linear-gradient(90deg,#3c78d8,#4fd14f,#ffe14a,#ff7a1a,#d01c8b)"></div><div class="scale"><span>faible</span><span>modérée</span><span>forte</span></div>`);
- else if(isOn('wind'))parts.push(`<div class="lg-t"><span>Vent</span></div><div class="scale"><span>Les traits suivent le vent : plus ils sont longs, plus il souffle fort</span></div>`);
+ else if(isOn('rain'))parts.push(`<div class="lg-t"><span>Pluie</span><span style="color:var(--mute)">${tOff||!rainSatTex?'modèle de prévision':'satellite NASA'}</span></div><div class="ramp" style="background:linear-gradient(90deg,#428fff,#33db80,#ffdb38,#ff6b24,#db1f99)"></div><div class="scale"><span>faible</span><span>modérée</span><span>forte</span></div>`);
+ else if(isOn('wind'))parts.push(`<div class="lg-t"><span>Vent</span><span style="color:var(--mute)">les traînées suivent le vent</span></div><div class="ramp wind"></div><div class="scale"><span>calme</span><span>20 km/h</span><span>50 km/h</span><span>tempête</span></div>`);
  if(isOn('sst'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Eau de mer</span><span style="color:var(--mute)">bleu froid, rouge chaud</span></div><div class="ramp" style="background:linear-gradient(90deg,${SSTR.map(([t,c])=>`rgb(${c.map(Math.round)}) ${(t+2)/34*100}%`).join(',')})"></div><div class="scale"><span>-2°</span><span>13°</span><span>23°</span><span>32°</span></div>`);
  if(isOn('storm'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Orages</span><span style="color:var(--mute)">énergie disponible (CAPE)</span></div><div class="ramp" style="background:linear-gradient(90deg,rgba(255,214,60,.5),#ff8c28,#ff2d95,#aa3cff)"></div><div class="scale"><span>possibles</span><span>probables</span><span>violents</span></div>`);
  if(isOn('quakes'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Séismes 24 h</span><span style="color:var(--mute)">${quakeInfo?quakeInfo.n+' · USGS':'USGS'}</span></div>${quakeInfo&&quakeInfo.best?`<div class="scale"><span>Le plus fort : M ${quakeInfo.best.m.toFixed(1)}, ${esc(qPlace(quakeInfo.best.place))}, ${ago(quakeInfo.best.t)}</span></div>`:''}`);
@@ -514,8 +689,10 @@ const ymd=d=>d.toISOString().slice(0,10);
 function loadImg(url){return new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=url})}
 async function loadRain(){
  const t=await new Promise(r=>loader.load(gibs('IMERG_Precipitation_Rate',2048,'image/png'),r,undefined,()=>r(null)));
- if(t){rainSatTex=t;if(!tOff)L.rain.u.tex.value=t;L.rain.u.op.value=.9;rainSat=true}
+ if(t){rainSatTex=t;L.rain.u.satT.value=t;rainSat=true;setRainSrc()}
 }
+/* pluie : image satellite quand on regarde maintenant, modèle quand on avance dans le temps (fondu entre les deux) */
+let rainSrcT=1;const setRainSrc=()=>{rainSrcT=tOff>0||!rainSatTex?1:0;if(L.rain.u.src.value!==rainSrcT&&!L.rain.mesh.visible)L.rain.u.src.value=rainSrcT;drawLegend()};
 let rainSat=false,rainSatTex=null;
 async function loadSnowCover(){
  const s=canvasTex(2048,1024),now=Date.now(),urls=[];
@@ -525,16 +702,11 @@ async function loadSnowCover(){
  if(!n)return;
  /* teinte blanche glacée, opacité selon l'indice de neige */
  const id=s.x.getImageData(0,0,2048,1024),p=id.data;
- for(let i=0;i<p.length;i+=4){if(p[i+3]>0&&p[i+2]>140&&p[i+2]>=p[i]){const a=Math.min(255,p[i+3]);p[i]=245;p[i+1]=250;p[i+2]=255;p[i+3]=a*.92}else p[i+3]=0}
+ await sliced(1024,y=>{for(let i=y*8192,e=i+8192;i<e;i+=4){if(p[i+3]>0&&p[i+2]>140&&p[i+2]>=p[i]){const a=Math.min(255,p[i+3]);p[i]=245;p[i+1]=250;p[i+2]=255;p[i+3]=a*.92}else p[i+3]=0}});
  s.x.putImageData(id,0,0);s.t.needsUpdate=true;L.snow.u.tex.value=s.t;
 }
 
-/* ---------- grille météo mondiale (Open-Meteo) ---------- */
-const STEP=12,LATS=[],LONS=[];
-for(let la=-84;la<=84;la+=STEP)LATS.push(la);
-for(let lo=-180;lo<180;lo+=STEP)LONS.push(lo);
-const NX=LONS.length,NY=LATS.length;
-const grid={Pr:new Float32Array(NX*NY),T:new Float32Array(NX*NY),C:new Float32Array(NX*NY),P:new Float32Array(NX*NY),S:new Float32Array(NX*NY),U:new Float32Array(NX*NY),V:new Float32Array(NX*NY),W:new Int16Array(NX*NY),ok:false};
+/* ---------- grille météo mondiale : interpolation et téléchargement ---------- */
 function sample(f,lat,lon){
  let fx=(lon+180)/STEP,fy=(lat-LATS[0])/STEP;fy=Math.max(0,Math.min(NY-1.001,fy));
  const x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,x1=(x0+1)%NX,xa=((x0%NX)+NX)%NX;
@@ -566,28 +738,6 @@ function hash(x,y){let h=x*374761393+y*668265263;h=(h^(h>>>13))*1274126177;retur
 function vnoise(x,y,per){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),w=i=>((i%per)+per)%per;
  const a=hash(w(xi),yi),b=hash(w(xi+1),yi),c=hash(w(xi),yi+1),d=hash(w(xi+1),yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
 function fbm(x,y){let s=0,a=.5,f=1;for(let o=0;o<5;o++){s+=a*vnoise(x*f,y*f,16*f);a*=.5;f*=2}return s}
-const cloudTex=canvasTex(1024,512),tempTex=canvasTex(512,256);
-let noiseCache=null;
-function drawClouds(){
- const W=1024,H=512,id=cloudTex.x.createImageData(W,H),p=id.data;
- if(!noiseCache){noiseCache=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++)noiseCache[y*W+x]=fbm(x/W*16,y/H*8)}
- for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180;for(let x=0;x<W;x++){const lon=(x+.5)/W*360-180;
-  const c=sample(grid.C,lat,lon)/100,n=noiseCache[y*W+x];
-  let a=(c*1.15+(n-.5)*1.1)-.35;a=Math.max(0,Math.min(1,a*1.6));
-  const i=(y*W+x)*4,g=235+n*20;p[i]=g;p[i+1]=g;p[i+2]=Math.min(255,g+8);p[i+3]=a*235}}
- cloudTex.x.putImageData(id,0,0);cloudTex.t.needsUpdate=true;L.clouds.u.tex.value=cloudTex.t;earthU.cloudT.value=cloudTex.t;
-}
-function drawTemp(){
- if(!grid.ok)return;const W=1024,H=512;if(tempTex.c.width!==W){tempTex.c.width=W;tempTex.c.height=H}const id=tempTex.x.createImageData(W,H),p=id.data;
- for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180;for(let x=0;x<W;x++){const lon=(x+.5)/W*360-180;let v=NaN;if(grid.SST&&isSeaG(lat,lon))v=sampleW(grid.SST,lat,lon,NX,NY,-180,LATS[0],STEP,STEP,true);if(isNaN(v))v=sample(grid.T,lat,lon);const c=tcol(v),i=(y*W+x)*4;p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=170}}
- tempTex.x.putImageData(id,0,0);tempTex.t.needsUpdate=true;L.temp.u.tex.value=tempTex.t;
-}
-function drawRainFallback(force){
- if(rainSat&&!force)return;const r=canvasTex(512,256),id=r.x.createImageData(512,256),p=id.data;
- for(let y=0;y<256;y++){const lat=90-(y+.5)/256*180;for(let x=0;x<512;x++){const v=sample(grid.P,lat,(x+.5)/512*360-180),i=(y*512+x)*4;if(v>.05){p[i]=60;p[i+1]=140;p[i+2]=255;p[i+3]=Math.min(200,v*120)}}}
- r.x.putImageData(id,0,0);r.t.needsUpdate=true;L.rain.u.tex.value=r.t;
-}
-
 
 /* ---------- pression : isobares, anticyclones (A) et dépressions (D) ---------- */
 function cubic(p0,p1,p2,p3,t){return p1+.5*t*(p2-p0+t*(2*p0-5*p1+4*p2-p3+t*(3*(p1-p2)+p3-p0)))}
@@ -599,45 +749,48 @@ function sampleC(f,lat,lon){
 }
 let CITYU=null;
 const MS=[[],[[3,0]],[[0,1]],[[3,1]],[[1,2]],[[3,0],[1,2]],[[0,2]],[[3,2]],[[2,3]],[[0,2]],[[0,1],[2,3]],[[1,2]],[[1,3]],[[0,1]],[[0,3]],[]];
-/* rubans : traits d'épaisseur constante à l'écran (px), avec liseré sombre si halo=1 */
-function ribbonMat(px,op,halo){const u={wid:{value:.003},op:{value:op},halo:{value:halo||0},px:{value:px}};
- return{u,m:new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
- vertexShader:`attribute vec3 perp,col;attribute float side;uniform float wid;varying vec3 vC;varying float vS;
- void main(){vC=col;vS=side;gl_Position=projectionMatrix*modelViewMatrix*vec4(position+perp*side*wid,1.);}`,
- fragmentShader:`uniform float op,halo;varying vec3 vC;varying float vS;void main(){float d=abs(vS),a=1.-smoothstep(.35,1.,d);
-  vec3 c=vC;if(halo>.5){c=mix(vec3(.02,.04,.09),vC,1.-smoothstep(.25,.6,d));a=1.-smoothstep(.7,1.,d);}gl_FragColor=vec4(c,a*op);}`})}}
-/* segments [la1,lo1,la2,lo2,[r,g,b]] → géométrie de rubans sur une sphère de rayon r */
-function ribbonGeo(segs,r){const pos=[],perp=[],side=[],col=[],idx=[];const A=new THREE.Vector3(),B=new THREE.Vector3(),M=new THREE.Vector3(),Pp=new THREE.Vector3();
- for(const[la1,lo1,la2,lo2,c]of segs){A.copy(ll2v(la1,lo1,r));B.copy(ll2v(la2,lo2,r));if(A.distanceToSquared(B)<1e-12)continue;M.addVectors(A,B);Pp.subVectors(B,A).cross(M).normalize();
-  const n=pos.length/3;for(const v of[A,A,B,B])pos.push(v.x,v.y,v.z);for(let k=0;k<4;k++){perp.push(Pp.x,Pp.y,Pp.z);col.push(c[0],c[1],c[2])}side.push(-1,1,-1,1);idx.push(n,n+1,n+2,n+1,n+3,n+2)}
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('perp',new THREE.Float32BufferAttribute(perp,3));
- g.setAttribute('side',new THREE.Float32BufferAttribute(side,1));g.setAttribute('col',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return g}
-const RIB=[];/* matériaux de rubans dont l'épaisseur suit le zoom */
-const presR=ribbonMat(1.8,.92);RIB.push(presR);const presU=presR.u,presMat=presR.m;
-let presLines=null,pmarks=[];
+/* rubans (frontières, fleuves) : le liseré sombre est dessiné dans une passe à part, sous le trait, pour éviter les pointillés aux jonctions */
+function ribbonMat(px,op,halo){const u={wid:{value:.003},op:{value:op},px:{value:px}};
+ const VS=`attribute vec3 perp,col;attribute float side;uniform float wid;varying vec3 vC;varying float vS;
+ void main(){vC=col;vS=side;gl_Position=projectionMatrix*modelViewMatrix*vec4(position+perp*side*wid,1.);}`;
+ const mk=fs=>new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,vertexShader:VS,fragmentShader:fs});
+ const m=mk(`uniform float op;varying vec3 vC;varying float vS;void main(){float d=abs(vS),a=1.-smoothstep(${halo?'.32,.62':'.35,1.'},d);if(a<.01)discard;gl_FragColor=vec4(vC,a*op);}`);
+ const mh=halo?mk(`uniform float op;varying float vS;void main(){float a=(1.-smoothstep(.6,1.,abs(vS)))*.55;gl_FragColor=vec4(.02,.04,.09,a*op);}`):null;
+ return{u,m,mh}}
+function ribbonMesh(geo,R,order){const m=new THREE.Mesh(geo,R.m);m.renderOrder=order+.01;if(R.mh){const h=new THREE.Mesh(geo,R.mh);h.renderOrder=order;m.add(h)}return m}
+/* segments [la1,lo1,la2,lo2,[r,g,b],largeur] → géométrie de rubans sur une sphère de rayon r (tableaux typés : rapide) */
+function ribbonGeo(segs,r){const n=segs.length,pos=new Float32Array(n*12),perp=new Float32Array(n*12),side=new Float32Array(n*4),col=new Float32Array(n*12),idx=new Uint32Array(n*6);
+ const A=new THREE.Vector3(),B=new THREE.Vector3(),M=new THREE.Vector3(),Pp=new THREE.Vector3();let q=0;
+ const put=(arr,o,x,y,z)=>{arr[o]=x;arr[o+1]=y;arr[o+2]=z};
+ for(const sg of segs){const[la1,lo1,la2,lo2,c]=sg,w=sg[5]||1;A.copy(ll2v(la1,lo1,r));B.copy(ll2v(la2,lo2,r));if(A.distanceToSquared(B)<1e-12)continue;
+  M.addVectors(A,B);Pp.subVectors(B,A).cross(M).normalize().multiplyScalar(w);const v=q*4;
+  for(let k=0;k<4;k++){const P=k<2?A:B,o=(v+k)*3;put(pos,o,P.x,P.y,P.z);put(perp,o,Pp.x,Pp.y,Pp.z);put(col,o,c[0],c[1],c[2]);side[v+k]=k&1?1:-1}
+  idx[q*6]=v;idx[q*6+1]=v+1;idx[q*6+2]=v+2;idx[q*6+3]=v+1;idx[q*6+4]=v+3;idx[q*6+5]=v+2;q++}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos.subarray(0,q*12),3));g.setAttribute('perp',new THREE.BufferAttribute(perp.subarray(0,q*12),3));
+ g.setAttribute('side',new THREE.BufferAttribute(side.subarray(0,q*4),1));g.setAttribute('col',new THREE.BufferAttribute(col.subarray(0,q*12),3));g.setIndex(new THREE.BufferAttribute(idx.subarray(0,q*6),1));return g}
+let presOk=false,pmarks=[];
 function presColor(p){const c1=[1,.176,.584],c2=[1,.76,.1],c3=[.373,.949,1];
  if(p<=1015){const f=Math.max(0,Math.min(1,(p-985)/30));return c1.map((v,i)=>v+(c2[i]-v)*f)}
  const f=Math.max(0,Math.min(1,(p-1015)/22));return c2.map((v,i)=>v+(c3[i]-v)*f)}
-function drawPressure(){
+/* les isobares sont tracées par le GPU ; ici on place seulement les A, les D et les chiffres (rapide = sans chiffres, pendant la lecture) */
+function drawPressure(fast){
  if(!grid.ok)return;
- let ok=0;for(const v of grid.Pr)if(v>800)ok++;if(ok<NX*NY*.8)return;
- const R=1,NXf=361,NYf=169,F=new Float32Array(NXf*NYf);
+ let ok=0;for(const v of grid.Pr)if(v>800)ok++;const was=presOk;presOk=ok>=NX*NY*.8;if(was!==presOk)applyLayers();
+ if(!presOk){$('#plabels').innerHTML='';pmarks=[];return}
+ const R=fast?2:1,NXf=360/R+1,NYf=Math.round((LATS[NY-1]-LATS[0])/R)+1,Wr=NXf-1,F=new Float32Array(NXf*NYf);
  for(let j=0;j<NYf;j++){const la=LATS[0]+j*R;for(let i=0;i<NXf;i++)F[j*NXf+i]=sampleC(grid.Pr,la,-180+i*R)}
- const segs=[],lab=[];let nseg=0;const add=(la1,lo1,la2,lo2,c,lev)=>{segs.push([la1,lo1,la2,lo2,c]);if(++nseg%7===0&&Math.abs(la1)<70)lab.push([(la1+la2)/2,(lo1+lo2)/2,lev,c])};
- for(let lev=950;lev<=1065;lev+=5){const c=presColor(lev);
+ const lab=[];
+ if(!fast){let nseg=0;for(let lev=950;lev<=1065;lev+=5){const c=presColor(lev);
   for(let j=0;j<NYf-1;j++){const la0=LATS[0]+j*R;for(let i=0;i<NXf-1;i++){
    const a=F[j*NXf+i],b=F[j*NXf+i+1],cc=F[(j+1)*NXf+i+1],d=F[(j+1)*NXf+i];
    const m=(a>=lev)|(b>=lev)<<1|(cc>=lev)<<2|(d>=lev)<<3;if(m===0||m===15)continue;
    const lo0=-180+i*R,e=k=>k===0?[la0,lo0+R*(lev-a)/(b-a)]:k===1?[la0+R*(lev-b)/(cc-b),lo0+R]:k===2?[la0+R,lo0+R*(lev-d)/(cc-d)]:[la0+R*(lev-a)/(d-a),lo0];
-   for(const[s1,s2]of MS[m]){const p=e(s1),q=e(s2);add(p[0],p[1],q[0],q[1],c,lev)}}}}
- const g=ribbonGeo(segs,1.0065);
- if(presLines){presLines.geometry.dispose();scene.remove(presLines)}
- const wasOn=presLines&&presLines.visible;presLines=new THREE.Mesh(g,presMat);presLines.visible=isOn('pres');if(!wasOn&&isOn('pres'))presU.op.value=.92;scene.add(presLines);
+   for(const[s1,s2]of MS[m]){if(++nseg%7)continue;const p=e(s1),q=e(s2);if(Math.abs(p[0])<70)lab.push([(p[0]+q[0])/2,(p[1]+q[1])/2,lev,c])}}}}}
  /* centres : maximum (A) ou minimum (D) dans un rayon d'environ 9°, assez marqués */
- const cand=[],RAD=9;
- for(let j=RAD;j<NYf-RAD;j+=2){const la=LATS[0]+j*R;if(Math.abs(la)>76)continue;const kx=Math.min(40,Math.round(RAD/Math.cos(la*D2R)));
-  for(let i=0;i<NXf-1;i+=2){const v=F[j*NXf+i];let mx=true,mn=true,sum=0,n=0;
-   for(let dj=-RAD;dj<=RAD;dj+=3)for(let di=-kx;di<=kx;di+=3){if(!dj&&!di)continue;const w=F[(j+dj)*NXf+((i+di)%360+360)%360];if(w>v)mx=false;if(w<v)mn=false;sum+=w;n++}
+ const cand=[],RAD=Math.round(9/R),st=Math.max(1,Math.round(2/R)),sn=Math.max(1,Math.round(3/R));
+ for(let j=RAD;j<NYf-RAD;j+=st){const la=LATS[0]+j*R;if(Math.abs(la)>76)continue;const kx=Math.min(Math.round(40/R),Math.round(RAD/Math.cos(la*D2R)));
+  for(let i=0;i<Wr;i+=st){const v=F[j*NXf+i];let mx=true,mn=true,sum=0,n=0;
+   for(let dj=-RAD;dj<=RAD;dj+=sn)for(let di=-kx;di<=kx;di+=sn){if(!dj&&!di)continue;const w=F[(j+dj)*NXf+((i+di)%Wr+Wr)%Wr];if(w>v)mx=false;if(w<v)mn=false;sum+=w;n++}
    const avg=sum/n;
    if(mx&&v>=1018&&v-avg>=1.5)cand.push({t:'A',la,lo:-180+i*R,v});
    else if(mn&&v<=1008&&avg-v>=1.5)cand.push({t:'D',la,lo:-180+i*R,v})}}
@@ -655,8 +808,13 @@ function drawPressure(){
  for(const o of put){const e=document.createElement('div');e.className='pl';e.textContent=o.lev;e.style.color=`rgb(${o.c.map(v=>Math.round(v*255))})`;$('#plabels').appendChild(e);pmarks.push({e,p:ll2v(o.la,o.lo,1.008)})}
 }
 
-/* ---------- frontières des pays (Natural Earth 1:50 m, paquet world-atlas) ---------- */
-const bordR=ribbonMat(1.5,.62,1);RIB.push(bordR);const bordU=bordR.u;let bordLines=null,bordLoading=false;
+/* ---------- côtes, frontières et rivières (Natural Earth 1:50 m) ---------- */
+const bordR=ribbonMat(2,.62,1);RIB.push(bordR);const bordU=bordR.u;let bordLines=null,bordLoading=false;
+const rivR=ribbonMat(1.6,0,1);RIB.push(rivR);let rivLines=null;
+/* grands fleuves et rivières, Natural Earth 1:50 m (domaine public), tracé simplifié à ~3 km, codé en base64 */
+const RIVERS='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';
+function decRivers(b64){const s=atob(b64),n=s.length;let i=0;const vi=()=>{let r=0,sh=0,b;do{b=s.charCodeAt(i++);r+=(b&127)*2**sh;sh+=7}while(b&128);return r%2?-(r+1)/2:r/2};
+ const out=[];while(i<n){const rk=vi(),m=vi();let x=0,y=0;const pts=[];for(let k=0;k<m;k++){x+=vi();y+=vi();pts.push([y*.02,x*.02])}out.push([rk,pts])}return out}
 async function loadBorders(){
  if(bordLines||bordLoading)return;bordLoading=true;
  try{
@@ -664,11 +822,16 @@ async function loadBorders(){
   const[sx,sy]=t.transform.scale,[tx,ty]=t.transform.translate;
   const owner=new Int32Array(t.arcs.length).fill(-1),shared=new Uint8Array(t.arcs.length);
   t.objects.countries.geometries.forEach((g,gi)=>{const walk=a=>{if(typeof a==='number'){const i=a<0?~a:a;if(owner[i]<0)owner[i]=gi;else if(owner[i]!==gi)shared[i]=1}else if(a)a.forEach(walk)};walk(g.arcs)});
-  const c=[.88,.92,1],segs=[];
-  /* contours complets des pays (frontières + côtes), simplifiés à ~10 km ; on saute les coupures artificielles sur l'antiméridien */
-  t.arcs.forEach((a,i)=>{if(owner[i]<0)return;let x=0,y=0,pl=null,pa=null;a.forEach(([dx,dy],k)=>{x+=dx;y+=dy;const lo=x*sx+tx,la=y*sy+ty;if(pl===null){pl=lo;pa=la;return}
-   if(k<a.length-1&&Math.hypot((lo-pl)*Math.cos(la*D2R),la-pa)<.1)return;if(Math.abs(lo-pl)<180&&!(Math.abs(lo)>179.99&&Math.abs(pl)>179.99)&&pa>-89.9)segs.push([pa,pl,la,lo,c]);pl=lo;pa=la})});
-  bordLines=new THREE.Mesh(ribbonGeo(segs,1.0045),bordR.m);bordLines.renderOrder=6;bordLines.visible=false;scene.add(bordLines);fadeTo(bordLines,bordU,isOn('borders'),.62);
+  /* contours complets : côtes en blanc bleuté, frontières terrestres en or doux ; tracé fin (~2 km) ; on saute les coupures artificielles sur l'antiméridien */
+  const coast=[.84,.93,1],front=[.93,.8,.54],segs=[];
+  t.arcs.forEach((a,i)=>{if(owner[i]<0)return;const c=shared[i]?front:coast;let x=0,y=0,pl=null,pa=null;a.forEach(([dx,dy],k)=>{x+=dx;y+=dy;const lo=x*sx+tx,la=y*sy+ty;if(pl===null){pl=lo;pa=la;return}
+   if(k<a.length-1&&Math.hypot((lo-pl)*Math.cos(la*D2R),la-pa)<.02)return;if(Math.abs(lo-pl)<180&&!(Math.abs(lo)>179.99&&Math.abs(pl)>179.99)&&pa>-89.9)segs.push([pa,pl,la,lo,c]);pl=lo;pa=la})});
+  await yieldNow();
+  bordLines=ribbonMesh(ribbonGeo(segs,1.0045),bordR,9);bordLines.visible=false;scene.add(bordLines);fadeTo(bordLines,bordU,isOn('borders'),.62);
+  await yieldNow();
+  const rs=[],RC=[[.5,.8,1],[.44,.75,1],[.4,.7,.98]];
+  for(const[rk,pts]of decRivers(RIVERS))for(let k=1;k<pts.length;k++)rs.push([pts[k-1][0],pts[k-1][1],pts[k][0],pts[k][1],RC[rk<=2?0:rk<=4?1:2],rk<=2?1.3:rk<=4?1.05:.85]);
+  rivLines=ribbonMesh(ribbonGeo(rs,1.0041),rivR,3);rivLines.visible=false;scene.add(rivLines);
  }catch(e){}
  bordLoading=false;
 }
@@ -742,8 +905,7 @@ async function loadAQ(force){
  aqLoading=false;
 }
 /* séismes : flux public de l'USGS (magnitude 2,5 et plus, dernières 24 h) */
-const timeU={value:0};
-const quakeU={time:timeU,pr:{value:Math.min(devicePixelRatio,2)},op:{value:1}};
+const quakeU={time:timeU,pr:{value:PR},op:{value:1}};
 const quakeMat=new THREE.ShaderMaterial({uniforms:quakeU,transparent:true,depthWrite:false,
  vertexShader:`attribute float mag,age;uniform float pr;varying float vA,vM;void main(){vA=age;vM=mag;gl_PointSize=(10.+mag*mag*3.2)*pr;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`uniform float time,op;varying float vA,vM;void main(){vec2 q=gl_PointCoord-.5;float r=length(q)*2.;if(r>1.)discard;
@@ -766,22 +928,26 @@ async function loadQuakes(force){
 }
 const ago=t=>{const h=(Date.now()-t)/36e5;return h<1?`il y a ${Math.max(1,Math.round(h*60))} min`:`il y a ${Math.round(h)} h`};
 
-/* ---------- vent animé ---------- */
-const windTex=canvasTex(1024,512);L.wind.u.tex.value=windTex.t;
-const parts=Array.from({length:3500},()=>({lon:Math.random()*360-180,lat:Math.asin(Math.random()*2-1)/D2R,age:Math.random()*80}));
-function stepWind(){
- const x=windTex.x;x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.08)';x.fillRect(0,0,1024,512);
- x.globalCompositeOperation='source-over';x.lineWidth=1.1;x.beginPath();
- for(const q of parts){
-  const u=sample(grid.U,q.lat,q.lon),v=sample(grid.V,q.lat,q.lon),k=.012;
-  const x0=(q.lon+180)/360*1024,y0=(90-q.lat)/180*512;
-  q.lon+=u*k/Math.max(.2,Math.cos(q.lat*D2R));q.lat+=v*k;
-  if(q.lon>180)q.lon-=360;if(q.lon<-180)q.lon+=360;
-  if(++q.age>90||Math.abs(q.lat)>85){q.lon=Math.random()*360-180;q.lat=Math.asin(Math.random()*2-1)/D2R;q.age=0;continue}
-  const x1=(q.lon+180)/360*1024,y1=(90-q.lat)/180*512;if(Math.abs(x1-x0)<50){x.moveTo(x0,y0);x.lineTo(x1,y1)}
- }
- x.strokeStyle='rgba(200,235,255,.7)';x.stroke();windTex.t.needsUpdate=true;
+/* ---------- vent : lignes de courant calculées une fois par heure de données, animées ensuite par le GPU ---------- */
+const WN=2400,WSTEPS=22,WK=.0145;
+function traceWind(){
+ if(!grid.ok)return;windAt=performance.now();windDirty=false;
+ const pos=[],perp=[],side=[],ss=[],seed=[],spd=[],idx=[],Tg=new THREE.Vector3(),Pp=new THREE.Vector3();
+ for(let i=0;i<WN;i++){let lat=Math.asin(Math.random()*1.94-.97)/D2R,lon=Math.random()*360-180;const pts=[],sp=[];
+  for(let k=0;k<=WSTEPS;k++){const u=sample(grid.U,lat,lon),v=sample(grid.V,lat,lon),s=Math.hypot(u,v);pts.push(ll2v(lat,lon,1.0085));sp.push(s);if(s<1.5||Math.abs(lat)>84)break;
+   const la2=lat+v*WK*.5,lo2=lon+u*WK*.5/Math.max(.2,Math.cos(lat*D2R)),u2=sample(grid.U,la2,((lo2+540)%360)-180),v2=sample(grid.V,la2,((lo2+540)%360)-180);
+   lat+=v2*WK;lon+=u2*WK/Math.max(.2,Math.cos(la2*D2R));lon=((lon+540)%360)-180}
+  const np=pts.length;if(np<4)continue;const sd=Math.random(),n0=pos.length/3;
+  for(let k=0;k<np;k++){Tg.subVectors(pts[Math.min(np-1,k+1)],pts[Math.max(0,k-1)]);Pp.crossVectors(Tg,pts[k]).normalize();
+   for(const sg of[-1,1]){pos.push(pts[k].x,pts[k].y,pts[k].z);perp.push(Pp.x,Pp.y,Pp.z);side.push(sg);ss.push(k/WSTEPS);seed.push(sd);spd.push(sp[k])}
+   if(k<np-1){const a=n0+k*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}}}
+ const nx=windFade?windFade.to:1-windCur,g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('perp',new THREE.Float32BufferAttribute(perp,3));g.setAttribute('side',new THREE.Float32BufferAttribute(side,1));
+ g.setAttribute('s',new THREE.Float32BufferAttribute(ss,1));g.setAttribute('seed',new THREE.Float32BufferAttribute(seed,1));g.setAttribute('spd',new THREE.Float32BufferAttribute(spd,1));g.setIndex(idx);
+ const to=windFade?windFade.to:nx,from=windFade?windFade.from:windCur;
+ windMesh[to].geometry.dispose();windMesh[to].geometry=g;WM[to].u.xf.value=0;windFade={from,to,t0:performance.now()};windCur=to;
 }
+function stepWindFade(){if(!windFade)return;const k=Math.min(1,(performance.now()-windFade.t0)/650),e=k*k*(3-2*k);WM[windFade.to].u.xf.value=e;if(windFade.from!==windFade.to)WM[windFade.from].u.xf.value=Math.min(WM[windFade.from].u.xf.value,1-e);if(k>=1)windFade=null}
 
 /* ---------- flocons là où il neige ---------- */
 const flakeImg=canvasTex(64,64);{const x=flakeImg.x;x.translate(32,32);x.strokeStyle='#fff';x.lineWidth=4;x.lineCap='round';x.shadowColor='#8fe3ff';x.shadowBlur=8;
@@ -811,11 +977,15 @@ try{hdEnabled=localStorage.getItem('globeHD')!=='0'}catch(_){}
 const inFR=(la,lo)=>!!FR&&la>FR.a&&la<FR.b&&lo>FR.w&&lo<FR.e;
 const boxHasFrance=()=>!!FR&&FR.a<FRB.b&&FR.b>FRB.a&&FR.w<FRB.e&&FR.e>FRB.w;
 const frGeo=(r,B)=>new THREE.SphereGeometry(r,160,120,(B.w+180)/360*2*Math.PI,(B.e-B.w)/360*2*Math.PI,(90-B.b)*D2R,(B.b-B.a)*D2R);
-const frMix={value:0};const frU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:frMix,sunDir};let frEl=null;
+const frMix={value:0};const frU={isG:{value:0},dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:frMix,sunDir,relK:{value:2.6},cloudOn:{value:0},
+ u2a:fU.u2a,u2b:fU.u2b,fm:fU.fm,noiseT:fU.noiseT,ftime:fU.ftime,flowK:fU.flowK};let frEl=null;
 const frEarthMat=new THREE.ShaderMaterial({uniforms:frU,vertexShader:earth.material.vertexShader,fragmentShader:earth.material.fragmentShader,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 const frEarth=new THREE.Mesh(new THREE.BufferGeometry(),frEarthMat);frEarth.visible=false;scene.add(frEarth);
 const FLR={temp:1.0035,snow:1.0045,rain:1.0065,clouds:1.0125},FLD={temp:.2,snow:.55,rain:.15,clouds:.82};
-const FL={};for(const k in FLR){FL[k]=overlay(FLR[k],FLD[k],null,new THREE.BufferGeometry());FL[k].mesh.visible=false}
+/* calques de la zone HD : même rendu GPU que le globe, à partir de la grille fine (les nuages continuent sans couture au bord de la zone) */
+const pU={u1:{value:blankA()},u2:{value:blankA()},sst:{value:blankA()},pbox:{value:new THREE.Vector4()}};
+const FL={};for(const k in FLR){FL[k]=k==='snow'?overlay(FLR[k],FLD[k],null,new THREE.BufferGeometry()):fieldOverlay(k,FLR[k],FLD[k],new THREE.BufferGeometry(),pU);FL[k].mesh.visible=false}
+for(const[k,o]of Object.entries({temp:1,snow:2,rain:4,clouds:6}))FL[k].mesh.renderOrder=o;
 let frRelief=null,frSat=null;
 
 /* grille fine (meilleur modèle régional ; Météo-France sur la France) */
@@ -844,15 +1014,15 @@ async function loadFRGrid(tok){
  if(tok!==hdToken)return false;
  FLATS=lats;FLONS=lons;Object.assign(fg,g,{ok:true});progress(1);return true;
 }
-function frCanvas(w,h,fn){const B=FR,t=canvasTex(w,h),id=t.x.createImageData(w,h),p=id.data;
- for(let y=0;y<h;y++){const lat=B.b-(y+.5)/h*(B.b-B.a);for(let x=0;x<w;x++){const lon=B.w+(x+.5)/w*(B.e-B.w);fn(lat,lon,p,(y*w+x)*4)}}
- t.x.putImageData(id,0,0);t.t.needsUpdate=true;return t.t}
 function drawFR(){
  if(fg.SST)frU.sstT.value=sstTexture(fg.SST,256,Math.max(32,Math.round(256*(FR.b-FR.a)/(FR.e-FR.w))),FR,(la,lo)=>sampleW(fg.SST,la,lo,FNX,FNY,FLONS[0],FLATS[0],FSX,FSY,false));
- const B=FR,H=Math.max(64,Math.round(512*(B.b-B.a)/(B.e-B.w))),sc=12/(B.e-B.w);
- FL.temp.u.tex.value=frCanvas(1024,H*2,(la,lo,p,i)=>{let v=NaN;if(fg.SST&&seaAt(la,lo))v=sampleW(fg.SST,la,lo,FNX,FNY,FLONS[0],FLATS[0],FSX,FSY,false);if(isNaN(v))v=fsample(fg.T,la,lo);const c=tcol(v);p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=170});
- FL.clouds.u.tex.value=frCanvas(1024,H*2,(la,lo,p,i)=>{const c=fsample(fg.C,la,lo)/100,n=fbm(lo*1.6,la*1.6);let a=(c*1.15+(n-.5)*1.1)-.35;a=Math.max(0,Math.min(1,a*1.6));const g=235+n*20;p[i]=g;p[i+1]=g;p[i+2]=Math.min(255,g+8);p[i+3]=a*225});
- FL.rain.u.tex.value=frCanvas(512,H,(la,lo,p,i)=>{const v=fsample(fg.P,la,lo),s=fsample(fg.S,la,lo);if(s>.02){p[i]=200;p[i+1]=240;p[i+2]=255;p[i+3]=Math.min(230,60+s*300)}else if(v>.05){const k=Math.min(1,v/6);p[i]=60+k*190;p[i+1]=140+k*60*(1-k);p[i+2]=255-k*200;p[i+3]=Math.min(220,70+v*60)}});
+ const n=FNX*FNY,a=new Uint8Array(n*4),b=new Uint8Array(n*4),c=new Uint8Array(n*4);
+ for(let y=0;y<FNY;y++)for(let x=0;x<FNX;x++){const j=y*FNX+x,o=j*4,la=FLATS[y],lo=FLONS[x];
+  enc16((fin(fg.T[j],0)+90)/160,a,o);enc16(.565,a,o+2);
+  b[o]=b255(fin(fg.C[j],0)/100);b[o+1]=b255(Math.sqrt(Math.max(0,Math.min(20,fin(fg.P[j],0)))/20));b[o+2]=b255(sample(grid.U,la,lo)/300+.5);b[o+3]=b255(sample(grid.V,la,lo)/300+.5);
+  const v=fg.SST?fg.SST[j]:NaN,ok=Number.isFinite(v);c[o]=ok?b255((v+2)/37):0;c[o+3]=ok?255:0}
+ for(const[k,d]of[['u1',a],['u2',b],['sst',c]]){const old=pU[k].value;pU[k].value=dataTex(FNX,FNY,true,d);if(old&&old.dispose)old.dispose()}
+ pU.pbox.value.set(FR.a,FR.b,FR.w,FR.e);
 }
 async function loadFRImagery(tok){
  const B=FR,W=2048,H=Math.min(2048,Math.max(256,Math.round(2048*(B.b-B.a)/(B.e-B.w))));
@@ -862,7 +1032,7 @@ async function loadFRImagery(tok){
  const now=new Date(),solar=(now.getUTCHours()+((B.w+B.e)/2)/15+24)%24,day=ymd(new Date(now-(solar>=14?0:864e5)));
  const [relief,night,sat]=await Promise.all([ld(url('BlueMarble_ShadedRelief_Bathymetry','image/jpeg')),ld(url('VIIRS_Black_Marble','image/png')),ld(url('MODIS_Terra_CorrectedReflectance_TrueColor','image/jpeg',day))]);
  if(tok!==hdToken)return;
- frRelief=relief;frSat=sat;if(night)frU.nightT.value=night;
+ frRelief=relief;frSat=sat;if(relief)relief.anisotropy=ANI;if(night)frU.nightT.value=night;
  const z=Math.max(3,Math.min(10,Math.round(Math.log2(W*360/((B.e-B.w)*256)))));
  try{const tr=await buildTerrain(B,W,H,z);if(tok!==hdToken)return;frU.styT.value=tr.tex;frU.auxT.value=tr.aux;frU.auxOk.value=1;frMix.value=STYMIX[STY];frEl={el:tr.el,W,H,B};if(fg.ok)drawFR()}catch(_){}
  setFRDay();
@@ -870,8 +1040,8 @@ async function loadFRImagery(tok){
  for(let d=3;d>=0;d--){const dd=ymd(new Date(Date.now()-d*864e5));urls.push(url('MODIS_Terra_NDSI_Snow_Cover','image/png',dd),url('MODIS_Aqua_NDSI_Snow_Cover','image/png',dd))}
  const imgs=await Promise.all(urls.map(loadImg));if(tok!==hdToken)return;
  for(const i of imgs)if(i)s.x.drawImage(i,0,0,W,H);
- try{const id=s.x.getImageData(0,0,W,H),p=id.data;for(let i=0;i<p.length;i+=4){if(p[i+3]>0&&p[i+2]>140&&p[i+2]>=p[i]){const a=p[i+3];p[i]=245;p[i+1]=250;p[i+2]=255;p[i+3]=a*.95}else p[i+3]=0}
-  s.x.putImageData(id,0,0);s.t.needsUpdate=true;FL.snow.u.tex.value=s.t}catch(_){}
+ try{const id=s.x.getImageData(0,0,W,H),p=id.data,R4=W*4;await sliced(H,y=>{for(let i=y*R4,e=i+R4;i<e;i+=4){if(p[i+3]>0&&p[i+2]>140&&p[i+2]>=p[i]){const a=p[i+3];p[i]=245;p[i+1]=250;p[i+2]=255;p[i+3]=a*.95}else p[i+3]=0}});
+  if(tok!==hdToken)return;s.x.putImageData(id,0,0);s.t.needsUpdate=true;FL.snow.u.tex.value=s.t}catch(_){}
 }
 function setFRDay(){const t=frRelief;if(t){frU.dayT.value=t;frEarth.visible=frOn}}
 function seaAt(la,lo){if(frEl&&frEl.B===FR){const B=frEl.B,x=Math.min(frEl.W-1,Math.max(0,Math.floor((lo-B.w)/(B.e-B.w)*frEl.W))),y=Math.min(frEl.H-1,Math.max(0,Math.floor((B.b-la)/(B.b-B.a)*frEl.H)));return frEl.el[y*frEl.W+x]<0}return isSeaG(la,lo)}
@@ -908,15 +1078,15 @@ function wantedBox(){
 async function loadHD(B){
  const tok=++hdToken;hdLoading=true;
  FR={a:B.a,b:B.b,w:B.w,e:B.e};fg.ok=false;frRelief=frSat=null;frEl=null;frMix.value=0;frU.auxOk.value=0;frU.sstT.value=blankA();
- MB.value.set(FR.a,FR.b,FR.w,FR.e);
+ MB.value.set(0,0,0,0);
  frEarth.geometry.dispose();frEarth.geometry=frGeo(1.0006,FR);frEarth.visible=false;
- for(const k in FL){FL[k].mesh.geometry.dispose();FL[k].mesh.geometry=frGeo(FLR[k],FR);FL[k].u.tex.value=blank0}
+ for(const k in FL){FL[k].mesh.geometry.dispose();FL[k].mesh.geometry=frGeo(FLR[k],FR);if(FL[k].u.tex)FL[k].u.tex.value=blank0}
  frOn=true;applyLayers();
  toast('Chargement du détail HD…',0);
  try{
   const img=loadFRImagery(tok);
   if(boxHasFrance())await loadFRPoints().catch(()=>{});
-  if(await loadFRGrid(tok)){drawFR();applyLayers();setFlakes(mergedFlakes());
+  if(await loadFRGrid(tok)){drawFR();MB.value.set(FR.a,FR.b,FR.w,FR.e);applyLayers();setFlakes(mergedFlakes());
    toast(isFrance((FR.a+FR.b)/2,(FR.w+FR.e)/2)?'Détail HD : modèle Météo-France':'Détail HD chargé',2500)}
   await img;
  }catch(e){if(tok===hdToken){progress(1);toast('Détail HD indisponible pour le moment.',5000)}}
@@ -1024,7 +1194,7 @@ const auroraShells=[1.012,1.022,1.034,1.048].map((r,k)=>{
    vec3 c=k<1.5?mix(g,vec3(.3,1.,.8),k*.4):mix(p,r,k-2.);
    float f=a*(.25+.75*night)*(.55+.45*ray)*(1.-k*.18);
    gl_FragColor=vec4(c*f*1.6,f);}`}));
- scene.add(m);return m});
+ m.renderOrder=12;scene.add(m);return m});
 let space={kp:null,speed:null,bz:null,dens:null,aurMax:0,time:null};
 function lastRow(j,keys){
  if(!Array.isArray(j)||!j.length)return null;
@@ -1038,10 +1208,10 @@ async function loadAurora(){
   for(const[lo,la,v]of j.coordinates){g[(la+90)*360+((lo%360)+360)%360]=v;if(v>mx)mx=v}
   space.aurMax=mx;space.time=j['Observation Time']||j['Forecast Time']||null;
   const W=1024,H=512,id=aurTex.x.createImageData(W,H),p=id.data;
-  for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180,fy=Math.max(0,Math.min(179.999,lat+90)),y0=Math.floor(fy),ty=fy-y0;
+  await sliced(H,y=>{const lat=90-(y+.5)/H*180;if(Math.abs(lat)<35)return;const fy=Math.max(0,Math.min(179.999,lat+90)),y0=Math.floor(fy),ty=fy-y0;
    for(let x=0;x<W;x++){let lon=(x+.5)/W*360-180;if(lon<0)lon+=360;const x0=Math.floor(lon)%360,x1=(x0+1)%360,tx=lon-Math.floor(lon);
     const v=(g[y0*360+x0]*(1-tx)+g[y0*360+x1]*tx)*(1-ty)+(g[(y0+1)*360+x0]*(1-tx)+g[(y0+1)*360+x1]*tx)*ty;
-    const i=(y*W+x)*4;p[i]=p[i+1]=p[i+2]=255;p[i+3]=Math.min(255,Math.max(0,(v-2)*9))}}
+    const i=(y*W+x)*4;p[i]=p[i+1]=p[i+2]=255;p[i+3]=Math.min(255,Math.max(0,(v-2)*9))}});
   aurTex.x.putImageData(id,0,0);aurTex.t.needsUpdate=true;
  }catch(_){}
  try{const k=await fetch(SWPC+'products/noaa-planetary-k-index.json').then(r=>r.json());const o=lastRow(k,['Kp'])||lastRow(k,['kp_index'])||lastRow(k,['kp']);if(o)space.kp=+(o.Kp??o.kp_index??o.kp)}catch(_){}
@@ -1224,8 +1394,13 @@ async function showPoint(lat,lon,name){
   <div class="note">${lat.toFixed(2)}°, ${lon.toFixed(2)}° · prévisions ${isFrance(lat,lon)?'Météo-France (AROME/ARPEGE) via Open-Meteo':'Open-Meteo'}${aqi!=null||pol?' · air et pollens : CAMS via Open-Meteo':''}</div>`);
  }catch(e){openSheet(`<div class="place">${esc(name||'Ce point')}</div><div class="sub">Météo indisponible pour le moment. Réessayez dans un instant.</div>`)}
 }
-function flyTo(lat,lon,dd){if(mapOn){map.flyTo([lat,lon],Math.max(map.getZoom(),dd&&dd<1.2?11:9),{duration:1});return}const dist=dd||(frOn&&inFR(lat,lon)?Math.min(camera.position.length(),1.5):Math.max(1.9,Math.min(camera.position.length(),2.6))),from=camera.position.clone(),to=ll2v(lat,lon,dist),t0=performance.now();controls.autoRotate=false;
- fly=t=>{const k=Math.min(1,(t-t0)/1400),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;const a=from.clone().normalize(),b=to.clone().normalize();camera.position.copy(a.lerp(b,e).normalize().multiplyScalar(from.length()+(dist-from.length())*e));if(k>=1)fly=null}}
+/* vol de caméra : trajet en arc de grand cercle, durée selon la distance, léger recul pour les longs trajets, départ et arrivée tout en douceur */
+function flyTo(lat,lon,dd){if(mapOn){map.flyTo([lat,lon],Math.max(map.getZoom(),dd&&dd<1.2?11:9),{duration:1});return}
+ const d0=camera.position.length(),dist=dd||(frOn&&inFR(lat,lon)?Math.min(d0,1.5):Math.max(1.9,Math.min(d0,2.6))),a=camera.position.clone().normalize(),b=ll2v(lat,lon,1).normalize();
+ const ang=Math.acos(Math.max(-1,Math.min(1,a.dot(b)))),dur=Math.min(2800,850+ang/Math.PI*1900+Math.abs(dist-d0)*220),lift=Math.min(.55,ang/Math.PI*1.1)*Math.min(1,Math.max(0,(3.6-Math.max(d0,dist))/1.2));
+ const q=new THREE.Quaternion().setFromUnitVectors(a,b),qi=new THREE.Quaternion(),t0=performance.now();controls.autoRotate=false;arK=0;
+ fly=t=>{const k=Math.min(1,Math.max(0,(t-t0)/dur)),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;qi.identity().slerp(q,e);
+  camera.position.copy(a).applyQuaternion(qi).multiplyScalar(d0+(dist-d0)*e+lift*Math.sin(Math.PI*e)*Math.max(d0,dist));if(k>=1)fly=null}}
 let fly=null;
 
 /* toucher le globe */
@@ -1269,7 +1444,7 @@ body.addEventListener('click',e=>{const b=e.target.closest('.snowrow');if(b){con
 
 /* ---------- chargement et actualisation ---------- */
 /* ---------- voyage dans le temps : prévisions heure par heure jusqu'à +48 h ---------- */
-let tOff=0,hgrid=null,hLoading=null,cur0=null,tBusy=false,tPend=null,tPlay=null;
+let tOff=0,hgrid=null,hLoading=null,cur0=null;
 const HV=['temperature_2m','precipitation','snowfall','cloud_cover','wind_speed_10m','wind_direction_10m','weather_code','pressure_msl'];
 function tTime(h){const b=new Date();b.setUTCMinutes(0,0,0);return new Date(b.getTime()+h*36e5)}
 function tLabel(h){const d=tTime(h);return d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'})+' · '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
@@ -1286,40 +1461,50 @@ async function loadHourly(){
  try{return await hLoading}finally{hLoading=null}
 }
 function snapGrid(){return{T:grid.T.slice(),C:grid.C.slice(),P:grid.P.slice(),S:grid.S.slice(),Pr:grid.Pr.slice(),U:grid.U.slice(),V:grid.V.slice(),W:grid.W.slice(),snow:lastSnowPts}}
-function setTime(h,quiet){
- if(h&&!hgrid)return;
- if(h&&!tOff)cur0=snapGrid();
- if(!h&&cur0){for(const k of['T','C','P','S','Pr','U','V','W'])grid[k].set(cur0[k]);lastSnowPts=cur0.snow;cur0=null}
- else if(h){const{NT,i0,out}=hgrid,t=i0+h,n=NX*NY,snow=[];
-  for(let j=0;j<n;j++){const g=v=>out[v][j*NT+t];const s=g('wind_speed_10m')||0,dir=(g('wind_direction_10m')||0)*D2R;
-   grid.T[j]=g('temperature_2m');grid.C[j]=g('cloud_cover');grid.P[j]=g('precipitation');grid.S[j]=g('snowfall');grid.Pr[j]=g('pressure_msl');grid.W[j]=g('weather_code')||0;
-   grid.U[j]=-s*Math.sin(dir);grid.V[j]=-s*Math.cos(dir);if(SNOWCODES.has(grid.W[j])||grid.S[j]>0)snow.push([LATS[Math.floor(j/NX)],LONS[j%NX]])}
-  lastSnowPts=snow}
- tOff=h;document.body.classList.toggle('fc',!!h);
- drawClouds();drawTemp();try{drawPressure()}catch(_){}
- if(h)drawRainFallback(true);else if(rainSatTex)L.rain.u.tex.value=rainSatTex;else drawRainFallback(true);
- setFlakes(lastSnowPts);lastSun=-1e9;
- $('#trange').value=h;$('#tlabel').textContent=h?tLabel(h)+` (+${h} h)`:'Maintenant';
- $('#tnote').textContent=h?'nuages, pluie, températures, vent, pression':'glissez pour voir les prochaines heures';
- if(!quiet&&h&&FR)clearHD();
+/* données d'une heure (0 = maintenant) ; gardées en cache, 30 × 15 points chacune */
+const hCache=new Map();
+function hourData(h){if(h<=0||!hgrid)return cur0||grid;if(hCache.has(h))return hCache.get(h);
+ const{NT,i0,out}=hgrid,t=i0+h,n=NX*NY,D={T:new Float32Array(n),Pr:new Float32Array(n),C:new Float32Array(n),P:new Float32Array(n),S:new Float32Array(n),U:new Float32Array(n),V:new Float32Array(n),W:new Int16Array(n)};
+ for(let j=0;j<n;j++){const g=v=>out[v][j*NT+t],s=g('wind_speed_10m')||0,dir=(g('wind_direction_10m')||0)*D2R;
+  D.T[j]=g('temperature_2m');D.Pr[j]=g('pressure_msl');D.C[j]=g('cloud_cover');D.P[j]=g('precipitation');D.S[j]=g('snowfall');D.W[j]=g('weather_code')||0;D.U[j]=-s*Math.sin(dir);D.V[j]=-s*Math.cos(dir)}
+ hCache.set(h,D);return D}
+/* heure fractionnaire : les champs du GPU sont mélangés en continu ; à chaque heure entière, on met à jour la grille, les flocons, les A/D et le vent */
+let tShown=null,tLab=null;
+function setTimeF(hf,quiet){
+ if(hf>0&&!hgrid)return;hf=Math.max(0,Math.min(hgrid?hgrid.max:0,hf||0));
+ if(hf>0&&!cur0)cur0=snapGrid();
+ const h0=Math.floor(hf+1e-6);
+ if(h0!==tShown){tShown=h0;
+  if(!h0){if(cur0){for(const k of['T','C','P','S','Pr','U','V','W'])grid[k].set(cur0[k]);lastSnowPts=cur0.snow}}
+  else{const D=hourData(h0),snow=[];for(const k of['T','C','P','S','Pr','U','V','W'])grid[k].set(D[k]);
+   for(let j=0;j<NX*NY;j++)if(SNOWCODES.has(grid.W[j])||grid.S[j]>0)snow.push([LATS[Math.floor(j/NX)],LONS[j%NX]]);lastSnowPts=snow}
+  setFlakes(lastSnowPts);try{drawPressure(tPlay)}catch(_){}windDirty=true}
+ if(!hf&&cur0&&!tPlay)cur0=null;
+ tOff=hf;showFields(hf);document.body.classList.toggle('fc',hf>0);setRainSrc();lastSun=-1e9;
+ if(document.activeElement!==$('#trange'))$('#trange').value=hf;
+ const hr=Math.round(hf);if(hr!==tLab){tLab=hr;$('#tlabel').textContent=hr?tLabel(hr)+` (+${hr} h)`:'Maintenant';
+  $('#tnote').textContent=hr?'nuages, pluie, températures, vent, pression':'glissez pour voir les prochaines heures'}
+ if(!quiet&&hf>0&&FR)clearHD();
 }
-function reqTime(h){tPend=h;if(!tBusy)runTime()}
-function runTime(){if(tPend==null)return;tBusy=true;const h=tPend;tPend=null;setTime(h);setTimeout(()=>{tBusy=false;runTime()},40)}
-function stopPlay(){if(tPlay){clearInterval(tPlay);tPlay=null}$('#tplayi').innerHTML='<path d="M7 5v14l12-7z"/>';$('#tplay').setAttribute('aria-label','Lecture')}
+const setTime=h=>setTimeF(h);
+/* lecture : environ 1,8 heure de prévision par seconde, avancée à chaque image */
+let tPlay=false;const PLAY_RATE=1.8;
+function stopPlay(){const was=tPlay;tPlay=false;document.body.classList.remove('playing');$('#tplayi').innerHTML='<path d="M7 5v14l12-7z"/>';$('#tplay').setAttribute('aria-label','Lecture');if(was){$('#trange').value=tOff;try{drawPressure(false)}catch(_){}}}
+function stepPlay(dt){if(!tPlay||!hgrid)return;let h=tOff+dt*PLAY_RATE;if(h>=hgrid.max){h=hgrid.max;setTimeF(h,true);stopPlay();return}setTimeF(h,true)}
 async function openTime(){
  if(mapOn&&typeof closeMap==='function')closeMap();
  $('#timebar').classList.add('on');$('#timebtn').setAttribute('aria-pressed','true');
- if(!hgrid){$('#tlabel').textContent='Chargement des prévisions…';
+ if(!hgrid){$('#tlabel').textContent='Chargement des prévisions…';tLab=null;
   try{await loadHourly()}catch(e){toast('Prévisions indisponibles pour le moment. Réessayez dans un instant.',5000);closeTime();return}}
- $('#trange').max=hgrid.max;setTime(tOff);
+ $('#trange').max=hgrid.max;tLab=null;setTimeF(tOff);
 }
-function closeTime(){stopPlay();$('#timebar').classList.remove('on');$('#timebtn').setAttribute('aria-pressed','false');if(tOff)setTime(0)}
+function closeTime(){stopPlay();$('#timebar').classList.remove('on');$('#timebtn').setAttribute('aria-pressed','false');if(tOff)setTimeF(0)}
 $('#timebtn').addEventListener('click',()=>$('#timebar').classList.contains('on')?closeTime():openTime());
 $('#tclose').addEventListener('click',closeTime);
-$('#trange').addEventListener('input',e=>{stopPlay();reqTime(+e.target.value)});
+$('#trange').addEventListener('input',e=>{stopPlay();setTimeF(+e.target.value)});
+$('#trange').addEventListener('change',()=>{try{drawPressure(false)}catch(_){}});
 $('#tplay').addEventListener('click',()=>{if(!hgrid)return;if(tPlay){stopPlay();return}
- if(tOff>=hgrid.max)reqTime(0);$('#tplayi').innerHTML='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';$('#tplay').setAttribute('aria-label','Pause');
- tPlay=setInterval(()=>{const h=Math.min(hgrid.max,(tPend??tOff)+3);reqTime(h);if(h>=hgrid.max)stopPlay()},900)});
+ if(tOff>=hgrid.max-.01)setTimeF(0);tPlay=true;document.body.classList.add('playing');$('#tplayi').innerHTML='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';$('#tplay').setAttribute('aria-label','Pause')});
 $('#brand').addEventListener('click',()=>{if(!$('#timebar').classList.contains('on'))openTime()});
 
 /* ---------- mode présentation (vidéos, Reels) : interface cachée, rotation lente, calques qui défilent ---------- */
@@ -1356,15 +1541,16 @@ addEventListener('pointerup',e=>{if(pres&&pdown&&Math.hypot(e.clientX-pdown[0],e
 
 async function refresh(){
  try{
-  if(tOff)setTime(0,true);hgrid=null;
+  if(tOff||tPlay){stopPlay();setTimeF(0,true)}hgrid=null;hCache.clear();
   progress(.05);
   loadRain();
   const cities=await loadCities().catch(()=>[]);
   progress(.15);
   await loadGrid();
   progress(.95);
-  drawClouds();drawTemp();drawRainFallback();try{drawPressure()}catch(_){}if(isOn('air')||isOn('storm'))loadAir(true);if(isOn('aq'))loadAQ(true);if(isOn('quakes'))loadQuakes(true);
-  if(grid.SST)earthU.sstT.value=sstTexture(grid.SST,512,256,{a:-90,b:90,w:-180,e:180},(la,lo)=>sampleW(grid.SST,la,lo,NX,NY,-180,LATS[0],STEP,STEP,true));
+  invalidateFields();showFields(0);traceWind();try{drawPressure()}catch(_){}setRainSrc();if(isOn('air')||isOn('storm'))loadAir(true);if(isOn('aq'))loadAQ(true);if(isOn('quakes'))loadQuakes(true);
+  if(grid.SST){packSST(sstGridTex.image.data,grid.SST);sstGridTex.needsUpdate=true;
+   const o=earthU.sstT.value;earthU.sstT.value=sstTexture(grid.SST,512,256,{a:-90,b:90,w:-180,e:180},(la,lo)=>sampleW(grid.SST,la,lo,NX,NY,-180,LATS[0],STEP,STEP,true));if(o&&o.isCanvasTexture)o.dispose()}
   const snowPts=[];for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const j=y*NX+x;if(SNOWCODES.has(grid.W[j])||grid.S[j]>0)snowPts.push([LATS[y],LONS[x]])}
   for(const c of cities)if(c.snowing)snowPts.push([c.lat,c.lon]);
   lastSnowPts=snowPts;setFlakes(mergedFlakes());
@@ -1398,32 +1584,54 @@ body.addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b){co
 setInterval(()=>{if(!document.hidden)loadSnowCover()},6*36e5);
 
 /* ---------- boucle ---------- */
-let lastSun=0;const tmp=new THREE.Vector3(),tmp2=new THREE.Vector3();
+let lastSun=0,lastT=0,arK=0,zT=0,zCur=0,zLast=0,pfT=0,pfN=0,pfS=0,prBad=1e9;
+const tmp=new THREE.Vector3(),tmp2=new THREE.Vector3(),YAX=new THREE.Vector3(0,1,0);
+const zSync=()=>{zT=zCur=zLast=camera.position.length()};
+function setPR(p){PR=p;renderer.setPixelRatio(p);resize();starU.pr.value=p;quakeU.pr.value=p;presU.px.value=1.8*p}
+/* résolution adaptative : si l'appareil peine, on dessine un peu moins de pixels ; on remonte quand ça va mieux */
+function perfAdapt(dt,t){if(dt>.2||document.hidden)return;pfS+=dt;pfN++;if(t-pfT<2500)return;const a=pfS/pfN,lo=Math.min(1,PRMAX);pfT=t;pfS=pfN=0;
+ if(a>1/40&&PR>lo){prBad=PR;setPR(Math.max(lo,PR-.25))}else if(a<1/56&&PR<PRMAX&&PR+.25<prBad)setPR(Math.min(PRMAX,PR+.25))}
+/* place une étiquette HTML sans recalcul de mise en page (transform) */
+const putEl=(e,x,y,c)=>{e.style.transform=`translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) ${c}`};
 function frame(t){
  requestAnimationFrame(frame);
+ const dt=lastT?Math.min(.1,Math.max(0,(t-lastT)/1000)):1/60;lastT=t;
+ stepPlay(dt);
  if(t-lastSun>1000){lastSun=t;const now=new Date(Date.now()+tOff*36e5),s=subsolar(now);sunDir.value.copy(ll2v(s.lat,s.lon));
-  updMoon(now);$('#clock').textContent=tOff?'Prévision · '+tLabel(tOff):now.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+now.toLocaleTimeString('fr-FR')}
- timeU.value=t/1000;
- if(fly)fly(t);
- if(mapOn){return}
+  updMoon(now);$('#clock').textContent=tOff?'Prévision · '+tLabel(Math.round(tOff)):now.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+now.toLocaleTimeString('fr-FR')}
+ timeU.value=t/1000;fU.ftime.value+=dt*(tPlay?2:1);
+ if(fly){fly(t);zSync()}
+ if(mapOn){zSync();return}
+ perfAdapt(dt,t);
  hdCheck(t);mapCheck(t);stepField(t);
  controls.rotateSpeed=Math.min(.5,Math.max(.05,(camera.position.length()-1)*.35));
- controls.update();
- if(grid.ok&&L.wind.mesh.visible)stepWind();
+ /* rotation automatique douce (démarre et s'arrête en fondu, même vitesse quel que soit l'écran) */
+ const arOn=controls.autoRotate;arK+=((arOn&&!fly?1:0)-arK)*(1-Math.exp(-dt*1.4));
+ if(arK>.002)camera.position.applyAxisAngle(YAX,-dt*Math.PI/30*controls.autoRotateSpeed*arK);
+ controls.autoRotate=false;controls.update();controls.autoRotate=arOn;
+ /* zoom amorti : la molette ou le pincement fixe une cible, la caméra la rejoint en douceur */
+ {const r=camera.position.length();if(!zLast||fly)zSync();else{if(Math.abs(r-zLast)>1e-7)zT=Math.min(controls.maxDistance,Math.max(controls.minDistance,zT*r/zLast));
+  zCur+=(zT-zCur)*(1-Math.exp(-dt*10));if(Math.abs(zT-zCur)<1e-5)zCur=zT;camera.position.setLength(zCur);zLast=zCur}}
+ if(windDirty&&grid.ok&&L.wind.mesh.visible&&performance.now()-windAt>(tPlay?420:120))traceWind();
+ stepWindFade();
+ {const u=L.rain.u;if(u.src.value!==rainSrcT){u.sw.value=Math.max(0,u.sw.value-dt*4);if(u.sw.value<=0)u.src.value=rainSrcT}else if(u.sw.value<1)u.sw.value=Math.min(1,u.sw.value+dt*4)}
  flakeMat.size=.04+.008*Math.sin(t/400);
  if(isOn('cities')){const cp=camera.position,lim=1.0/cp.length()*1.02,cn=tmp2.copy(cp).normalize();
   const close=frOn&&cp.length()<2.1&&boxHasFrance(),far=cp.length()>3.4,placed=[],cand=[];
-  for(const c of cityEls){if(c.fr?!close:(close&&isFrance(c.la,c.lo))||(far&&c.r>1)){c.e.style.display='none';continue}
-   const dt=c.p.dot(cn);if(dt<=lim){c.e.style.display='none';continue}
+  for(const c of cityEls){if(c.fr?!close:(close&&isFrance(c.la,c.lo))||(far&&c.r>1)){if(c.v!==0){c.e.style.display='none';c.v=0}continue}
+   const dt=c.p.dot(cn);if(dt<=lim){if(c.v!==0){c.e.style.display='none';c.v=0}continue}
    tmp.copy(c.p).project(camera);cand.push([c,(tmp.x+1)/2*innerWidth,(1-tmp.y)/2*innerHeight,dt])}
   cand.sort((a,b)=>a[0].r-b[0].r||b[3]-a[3]);
   for(const[c,x,y]of cand){if(!c.w)c.w=c.e.textContent.length*(c.r===1?8.2:6.8)+34;const h=c.r===1?24:20,bx=[x-c.w/2,y-h*1.25,x+c.w/2,y];
-   if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1])){c.e.style.display='none';continue}
-   placed.push(bx);c.e.style.display='';c.e.style.left=x+'px';c.e.style.top=y+'px'}}
- stepFades();earthU.cloudOn.value=L.clouds.mesh.visible?L.clouds.u.op.value:0;{const D=Math.max(.02,camera.position.length()-1),k=D*Math.tan(22.5*D2R)/innerHeight;for(const r of RIB)r.u.wid.value=r.u.px.value*k}
- if(isOn('pres')&&presLines){
+   if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1])){if(c.v!==0){c.e.style.display='none';c.v=0}continue}
+   placed.push(bx);if(c.v!==1){c.e.style.display='';c.v=1}putEl(c.e,x,y,'translate(-50%,-130%)')}}
+ stepFades(dt);frU.cloudOn.value=earthU.cloudOn.value=L.clouds.mesh.visible?L.clouds.u.op.value:0;
+ {const D=Math.max(.02,camera.position.length()-1),k=D*Math.tan(22.5*D2R)/innerHeight;for(const r of RIB)r.u.wid.value=r.u.px.value*k}
+ /* fleuves : apparaissent quand on s'approche, avec les frontières */
+ if(rivLines){const z=Math.max(0,Math.min(1,(2.9-camera.position.length())/1)),o=(bordLines&&bordLines.visible?bordU.op.value/.62:0)*z*z*(3-2*z)*.9;rivR.u.op.value=o;rivLines.visible=o>.01}
+ if(isOn('pres')&&presOk){
   const cn=tmp2.copy(camera.position).normalize(),lim=1.0/camera.position.length()*1.02;
-  for(const m of pmarks){if(m.p.dot(cn)<=lim){m.e.style.display='none';continue}tmp.copy(m.p).project(camera);m.e.style.display='';m.e.style.left=(tmp.x+1)/2*innerWidth+'px';m.e.style.top=(1-tmp.y)/2*innerHeight+'px'}}
+  for(const m of pmarks){if(m.p.dot(cn)<=lim){if(m.v!==0){m.e.style.display='none';m.v=0}continue}tmp.copy(m.p).project(camera);if(m.v!==1){m.e.style.display='';m.v=1}putEl(m.e,(tmp.x+1)/2*innerWidth,(1-tmp.y)/2*innerHeight,'translate(-50%,-50%)')}}
  renderer.render(scene,camera);
 }
 requestAnimationFrame(frame);
