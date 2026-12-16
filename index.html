@@ -140,6 +140,7 @@ body:not([data-sty=sat]) .satl{filter:saturate(1.7) contrast(1.12) brightness(1.
 .pm.big b{font-size:36px}
 .pm b{animation:breathe 4.5s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.09);filter:brightness(1.25)}}
+.share{display:block;width:100%;height:46px;margin-top:14px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);color:var(--ink);font:800 14px Manrope,system-ui,sans-serif;cursor:pointer}
 .pl{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:800;padding:0 5px;border-radius:999px;background:rgba(4,8,18,.62);line-height:15px;pointer-events:none;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.pm b{animation:none}}
 body.mapmode #plabels{display:none}
@@ -303,10 +304,10 @@ function sstTexture(f,W,H,B,sampler){const t=canvasTex(W,H),id=t.x.createImageDa
 
 /* Terre : jour + nuit + crépuscule */
 const blankA=()=>{const t=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);t.needsUpdate=true;return t};
-const earthU={dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:mixU,sunDir};
+const earthU={cloudT:{value:blankA()},cloudOn:{value:0},dayT:{value:blank()},nightT:{value:blank()},styT:{value:blank()},auxT:{value:blankA()},sstT:{value:blankA()},auxOk:{value:0},sstOn:sstOnU,mixA:mixU,sunDir};
 const earth=new THREE.Mesh(new THREE.SphereGeometry(1,128,96),new THREE.ShaderMaterial({uniforms:earthU,
- vertexShader:`varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D dayT,nightT,styT,auxT,sstT;uniform float mixA,auxOk,sstOn;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;
+ vertexShader:`varying vec2 vUv;varying vec3 vN;varying vec3 vP;void main(){vUv=uv;vN=normal;vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform sampler2D dayT,nightT,styT,auxT,sstT,cloudT;uniform float mixA,auxOk,sstOn,cloudOn;uniform vec3 sunDir;varying vec2 vUv;varying vec3 vN;varying vec3 vP;
  void main(){float d=dot(normalize(vN),sunDir);vec3 raw=texture2D(dayT,vUv).rgb;vec3 g=vec3(dot(raw,vec3(.3,.59,.11)));vec3 viv=clamp(mix(g,raw,1.55)*1.1,0.,1.);
  vec3 night=texture2D(nightT,vUv).rgb;vec4 ax=texture2D(auxT,vUv);float sea=auxOk*step(.06,ax.b);float shade=mix(1.,ax.r*2.,auxOk);float el=ax.g*5000.;float dep=clamp((ax.b-.078)/.92,0.,1.);
  float urb=smoothstep(.16,.55,dot(night,vec3(.3,.59,.11)))*(1.-sea);
@@ -319,6 +320,11 @@ const earth=new THREE.Mesh(new THREE.SphereGeometry(1,128,96),new THREE.ShaderMa
  vec3 cart=texture2D(styT,vUv).rgb;cart=mix(cart,mix(cart,st.rgb,sw),sea);
  vec3 day=mixA<.5?raw:mixA<1.5?real:cart;
  float k=smoothstep(-.1,.1,d);vec3 dc=day*(.3+.85*clamp(d*1.4+.25,0.,1.));
+ vec3 n=normalize(vN),V=normalize(cameraPosition-vP),Rf=reflect(-sunDir,n);float rv=max(dot(Rf,V),0.);
+ float sp=(pow(rv,70.)*.55+pow(rv,9.)*.07)*sea*smoothstep(0.,.18,d);
+ vec3 e=normalize(vec3(n.z,0.,-n.x)+vec3(1e-5,0.,0.)),nn=cross(n,e),sv=sunDir-d*n;float cl=max(.12,sqrt(1.-n.y*n.y)),hk=min(.006/max(d,.05),.04);
+ vec2 off=vec2(dot(sv,e)/(6.2832*cl),dot(sv,nn)/3.1416)*hk;float sh=cloudOn*texture2D(cloudT,vUv+off).a*.42*smoothstep(0.,.2,d);
+ dc*=1.-sh;dc+=vec3(1.,.93,.8)*sp;
  vec3 nc=pow(night,vec3(1.6))*vec3(1.25,1.,.7)*1.6+day*.05;
  vec3 c=mix(nc,dc,k);c+=vec3(1.,.42,.15)*.22*(1.-smoothstep(0.,.14,abs(d)));gl_FragColor=vec4(c,1.);}`}));
 scene.add(earth);
@@ -347,9 +353,11 @@ const L={
  rain:overlay(1.006,.15),
  clouds:overlay(1.012,.82),
  wind:overlay(1.009,0,THREE.AdditiveBlending),
- air:overlay(1.0032,.2)
+ air:overlay(1.0032,.2),
+ aq:overlay(1.0033,.2),
+ storm:overlay(1.0075,.1)
 };
-L.air.u.mask.value=0;
+L.air.u.mask.value=0;L.aq.u.mask.value=0;L.storm.u.mask.value=0;
 /* fondus : mesh + uniform op ; fadeTo(...) puis stepFades() à chaque image */
 const fading=new Set();
 function fadeTo(mesh,u,on,base=1){if(!mesh)return;const d=mesh.userData;d.fu=u;d.fb=base;const t=on?1:0;
@@ -360,14 +368,16 @@ const canvasTex=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.hei
 
 
 /* ---------- interface des calques ---------- */
-const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['borders','Frontières',true,'#f4f1e8'],['pres','Pression',true,'#9ad7ff'],['air',"Masses d'air",false,'#7cf2c8'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
+const layerDefs=[['clouds','Nuages',true,'#e8eef8'],['rain','Pluie',true,'#3d8bff'],['snow','Neige au sol',true,'#ffffff'],['flakes','Il neige',true,'#5ff2ff'],['temp','Températures',false,'#ff7a1a'],['wind','Vent',false,'#b6ff3b'],['borders','Frontières',true,'#f4f1e8'],['pres','Pression',true,'#9ad7ff'],['air',"Masses d'air",false,'#7cf2c8'],['storm','Orages',false,'#ffb347'],['aq',"Qualité de l'air",false,'#8ee66b'],['quakes','Séismes',false,'#ff6b8b'],['cities','Villes',true,'#ffc21a'],['sst','Eau chaude/froide',true,'#ff5a3c'],['aurora','Aurores',true,'#3dff9a'],['magnet','Champ magnétique',false,'#c77dff']];
 const layerState={};try{Object.assign(layerState,JSON.parse(localStorage.getItem('globeLayers')||'{}'))}catch(_){}
 for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
 $('#chips').innerHTML=`<button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])fadeTo(L[k].mesh,L[k].u,isOn(k));
- fadeTo(L.air.mesh,L.air.u,isOn('air')&&airGrid.ok);if(isOn('air'))loadAir();
+ fadeTo(L.air.mesh,L.air.u,isOn('air')&&airGrid.ok);fadeTo(L.storm.mesh,L.storm.u,isOn('storm')&&airGrid.ok);if(isOn('air')||isOn('storm'))loadAir();
+ fadeTo(L.aq.mesh,L.aq.u,isOn('aq')&&aqGrid.ok);if(isOn('aq'))loadAQ();
+ fadeTo(quakePts,quakeU,isOn('quakes'));if(isOn('quakes'))loadQuakes();
  fadeTo(presLines,presU,isOn('pres'),.92);$('#plabels').style.display=isOn('pres')?'':'none';
  fadeTo(bordLines,bordU,isOn('borders'),.38);if(isOn('borders'))loadBorders();
  flakes.visible=isOn('flakes');
@@ -379,7 +389,7 @@ function applyLayers(){
  drawLegend();
  try{localStorage.setItem('globeLayers',JSON.stringify(layerState))}catch(_){}
 }
-$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip[data-k]');if(!b)return;const k=b.dataset.k;layerState[k]=!layerState[k];if(layerState[k]&&k==='air')layerState.temp=false;if(layerState[k]&&k==='temp')layerState.air=false;applyLayers()});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip[data-k]');if(!b)return;const k=b.dataset.k;layerState[k]=!layerState[k];const BG=['temp','air','aq'];if(layerState[k]&&BG.includes(k))for(const o of BG)if(o!==k)layerState[o]=false;applyLayers()});
 
 /* palette de températures */
 const TST=[[-35,[120,0,255]],[-20,[60,70,255]],[-8,[0,170,255]],[0,[0,235,225]],[7,[40,240,110]],[14,[200,250,40]],[20,[255,222,0]],[26,[255,140,0]],[33,[255,40,60]],[42,[190,0,120]]];
@@ -390,9 +400,12 @@ function drawLegend(){
  const parts=[];
  if(isOn('temp'))parts.push(`<div class="lg-t"><span>Température</span></div><div class="ramp" style="background:${TRAMP}"></div><div class="scale"><span>-35°</span><span>-15°</span><span>0°</span><span>15°</span><span>30°</span><span>42°</span></div><div class="scale"><span>Sur les océans : température de l'eau</span></div>`);
  else if(isOn('air'))parts.push(`<div class="lg-t"><span>Masses d'air</span><span style="color:var(--mute)">chaleur et humidité vers 1 500 m</span></div><div class="ramp" style="background:${ARAMP}"></div><div class="scale"><span>arctique</span><span>polaire</span><span>tempéré</span><span>tropical</span><span>équatorial</span></div>`);
+ else if(isOn('aq'))parts.push(`<div class="lg-t"><span>Qualité de l'air</span><span style="color:var(--mute)">indice européen</span></div><div class="ramp" style="background:${QRAMP}"></div><div class="scale"><span>bon</span><span>moyen</span><span>mauvais</span><span>très mauvais</span></div>`);
  else if(isOn('rain'))parts.push(`<div class="lg-t"><span>Pluie</span><span style="color:var(--mute)">satellite NASA</span></div><div class="ramp" style="background:linear-gradient(90deg,#3c78d8,#4fd14f,#ffe14a,#ff7a1a,#d01c8b)"></div><div class="scale"><span>faible</span><span>modérée</span><span>forte</span></div>`);
  else if(isOn('wind'))parts.push(`<div class="lg-t"><span>Vent</span></div><div class="scale"><span>Les traits suivent le vent : plus ils sont longs, plus il souffle fort</span></div>`);
  if(isOn('sst'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Eau de mer</span><span style="color:var(--mute)">bleu froid, rouge chaud</span></div><div class="ramp" style="background:linear-gradient(90deg,${SSTR.map(([t,c])=>`rgb(${c.map(Math.round)}) ${(t+2)/34*100}%`).join(',')})"></div><div class="scale"><span>-2°</span><span>13°</span><span>23°</span><span>32°</span></div>`);
+ if(isOn('storm'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Orages</span><span style="color:var(--mute)">énergie disponible (CAPE)</span></div><div class="ramp" style="background:linear-gradient(90deg,rgba(255,214,60,.5),#ff8c28,#ff2d95,#aa3cff)"></div><div class="scale"><span>possibles</span><span>probables</span><span>violents</span></div>`);
+ if(isOn('quakes'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Séismes 24 h</span><span style="color:var(--mute)">${quakeInfo?quakeInfo.n+' · USGS':'USGS'}</span></div>${quakeInfo&&quakeInfo.best?`<div class="scale"><span>Le plus fort : M ${quakeInfo.best.m.toFixed(1)}, ${esc(qPlace(quakeInfo.best.place))}, ${ago(quakeInfo.best.t)}</span></div>`:''}`);
  if(isOn('pres'))parts.push(`<div class="lg-t" style="margin-top:${parts.length?8:0}px"><span>Pression · <b style="color:var(--ice)">A</b> anticyclone · <b style="color:var(--pink)">D</b> dépression</span></div><div class="scale"><span>Isobares tous les 5 hPa</span></div>`);
  $('#legend').innerHTML=parts.join('');
 }
@@ -463,7 +476,7 @@ function drawClouds(){
   const c=sample(grid.C,lat,lon)/100,n=noiseCache[y*W+x];
   let a=(c*1.15+(n-.5)*1.1)-.35;a=Math.max(0,Math.min(1,a*1.6));
   const i=(y*W+x)*4,g=235+n*20;p[i]=g;p[i+1]=g;p[i+2]=Math.min(255,g+8);p[i+3]=a*235}}
- cloudTex.x.putImageData(id,0,0);cloudTex.t.needsUpdate=true;L.clouds.u.tex.value=cloudTex.t;
+ cloudTex.x.putImageData(id,0,0);cloudTex.t.needsUpdate=true;L.clouds.u.tex.value=cloudTex.t;earthU.cloudT.value=cloudTex.t;
 }
 function drawTemp(){
  if(!grid.ok)return;const W=1024,H=512;if(tempTex.c.width!==W){tempTex.c.width=W;tempTex.c.height=H}const id=tempTex.x.createImageData(W,H),p=id.data;
@@ -485,6 +498,7 @@ function sampleC(f,lat,lon){
  const row=yy=>{const y=Math.max(0,Math.min(NY-1,yy)),g=xx=>f[y*NX+((xx%NX)+NX)%NX];return cubic(g(x0-1),g(x0),g(x0+1),g(x0+2),tx)};
  return cubic(row(y0-1),row(y0),row(y0+1),row(y0+2),ty);
 }
+let CITYU=null;
 const MS=[[],[[3,0]],[[0,1]],[[3,1]],[[1,2]],[[3,0],[1,2]],[[0,2]],[[3,2]],[[2,3]],[[0,2]],[[0,1],[2,3]],[[1,2]],[[1,3]],[[0,1]],[[0,3]],[]];
 /* rubans : traits d'épaisseur constante à l'écran (px), avec liseré sombre si halo=1 */
 function ribbonMat(px,op,halo){const u={wid:{value:.003},op:{value:op},halo:{value:halo||0},px:{value:px}};
@@ -538,7 +552,7 @@ function drawPressure(){
   $('#plabels').appendChild(e);return{e,p:ll2v(c.la,c.lo,1.01)}});
  /* chiffres le long des isobares : espacés, loin des A/D */
  const put=[];for(let k=lab.length-1;k>0;k--){const r=(k*7919)%(k+1);[lab[k],lab[r]]=[lab[r],lab[k]]}
- for(const[la,lo,lev,c]of lab){const u=ll2v(la,lo);if(keep.some(o=>u.dot(o.u)>.994))continue;if(put.some(o=>u.dot(o.u)>(o.lev===lev?.82:.985)))continue;put.push({u,lev,la,lo,c});if(put.length>=44)break}
+ for(const[la,lo,lev,c]of lab){const u=ll2v(la,lo);if(keep.some(o=>u.dot(o.u)>.994)||(CITYU||(CITYU=CITIES.map(c=>ll2v(c[1],c[2])))).some(cu=>u.dot(cu)>.9975))continue;if(put.some(o=>u.dot(o.u)>(o.lev===lev?.82:.985)))continue;put.push({u,lev,la,lo,c});if(put.length>=44)break}
  for(const o of put){const e=document.createElement('div');e.className='pl';e.textContent=o.lev;e.style.color=`rgb(${o.c.map(v=>Math.round(v*255))})`;$('#plabels').appendChild(e);pmarks.push({e,p:ll2v(o.la,o.lo,1.008)})}
 }
 
@@ -574,20 +588,20 @@ function airName(te,rh){
  const h=rh>=70?' humide':rh<=40?' sec':'';
  return 'Air '+n+h;
 }
-const airGrid={E:new Float32Array(NX*NY),H:new Float32Array(NX*NY),ok:false};
+const airGrid={E:new Float32Array(NX*NY),H:new Float32Array(NX*NY),C:new Float32Array(NX*NY),ok:false};
 let airAt=0,airLoading=false;const airTex=canvasTex(512,256);
 async function airFetch(lats,lons){
- const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=temperature_850hPa,relative_humidity_850hPa&forecast_days=1&timezone=GMT`);
+ const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=temperature_850hPa,relative_humidity_850hPa,cape&forecast_days=1&timezone=GMT`);
  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();const hr=new Date().toISOString().slice(0,13)+':00';
- return(Array.isArray(j)?j:[j]).map(o=>{const h=o.hourly,i=Math.max(0,h.time.indexOf(hr)),t=h.temperature_850hPa[i],rh=h.relative_humidity_850hPa[i];return{t,rh,te:thetaE(t,rh)}});
+ return(Array.isArray(j)?j:[j]).map(o=>{const h=o.hourly,i=Math.max(0,h.time.indexOf(hr)),t=h.temperature_850hPa[i],rh=h.relative_humidity_850hPa[i];return{t,rh,te:thetaE(t,rh),cape:h.cape?h.cape[i]:null}});
 }
 async function loadAir(force){
  if(airLoading||(!force&&airGrid.ok&&Date.now()-airAt<30*6e4))return;airLoading=true;
  if(!airGrid.ok)toast("Chargement des masses d'air…",0);
  try{
   const pts=[];for(let y=0;y<NY;y++)for(let x=0;x<NX;x++)pts.push([LATS[y],LONS[x]]);
-  for(let i=0;i<pts.length;i+=150){const ch=pts.slice(i,i+150),res=await airFetch(ch.map(p=>p[0]),ch.map(p=>p[1]));res.forEach((o,k)=>{airGrid.E[i+k]=o.te;airGrid.H[i+k]=o.rh??NaN})}
-  airGrid.ok=true;airAt=Date.now();drawAir();if(!force)toast('');applyLayers();
+  for(let i=0;i<pts.length;i+=150){const ch=pts.slice(i,i+150),res=await airFetch(ch.map(p=>p[0]),ch.map(p=>p[1]));res.forEach((o,k)=>{airGrid.E[i+k]=o.te;airGrid.H[i+k]=o.rh??NaN;airGrid.C[i+k]=o.cape??NaN})}
+  airGrid.ok=true;airAt=Date.now();drawAir();drawStorm();if(!force)toast('');applyLayers();
  }catch(e){toast("Masses d'air indisponibles pour le moment.",4000)}
  airLoading=false;
 }
@@ -597,6 +611,59 @@ function drawAir(){
   if(isNaN(v))continue;const c=acol(v);p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=165}}
  airTex.x.putImageData(id,0,0);airTex.t.needsUpdate=true;L.air.u.tex.value=airTex.t;
 }
+/* orages : énergie disponible pour la convection (CAPE, J/kg) */
+const STORM=[[150,[255,226,90,0]],[400,[255,214,60,75]],[1000,[255,140,40,125]],[2000,[255,45,149,170]],[3500,[170,60,255,205]]];
+function scol(v){if(!(v>STORM[0][0]))return null;for(let i=1;i<STORM.length;i++)if(v<=STORM[i][0]){const[a,ca]=STORM[i-1],[b,cb]=STORM[i],f=(v-a)/(b-a);return ca.map((x,j)=>x+(cb[j]-x)*f)}return STORM[STORM.length-1][1]}
+const stormTex=canvasTex(512,256);
+function drawStorm(){
+ const W=512,H=256,id=stormTex.x.createImageData(W,H),p=id.data;
+ for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180;for(let x=0;x<W;x++){const v=sampleW(airGrid.C,lat,(x+.5)/W*360-180,NX,NY,-180,LATS[0],STEP,STEP,true),c=scol(v);if(!c)continue;const i=(y*W+x)*4;p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=c[3]}}
+ stormTex.x.putImageData(id,0,0);stormTex.t.needsUpdate=true;L.storm.u.tex.value=stormTex.t;
+}
+/* qualité de l'air : indice européen (CAMS via Open-Meteo) */
+const AQS=[[0,[80,220,170]],[20,[80,220,170]],[40,[140,230,90]],[60,[255,214,60]],[80,[255,140,40]],[100,[255,45,90]],[150,[150,40,190]]];
+function qcol(v){if(v<=0)return AQS[0][1];for(let i=1;i<AQS.length;i++)if(v<=AQS[i][0]){const[a,ca]=AQS[i-1],[b,cb]=AQS[i],f=(v-a)/(b-a);return ca.map((x,j)=>x+(cb[j]-x)*f)}return AQS[AQS.length-1][1]}
+const aqName=v=>v<=20?'bon':v<=40?'correct':v<=60?'moyen':v<=80?'médiocre':v<=100?'mauvais':'très mauvais';
+const QRAMP=`linear-gradient(90deg,${AQS.slice(1).map(([v,c])=>`rgb(${c}) ${(v-20)/130*100}%`).join(',')})`;
+const aqGrid={Q:new Float32Array(NX*NY),ok:false};let aqAt=0,aqLoading=false;const aqTex=canvasTex(512,256);
+async function loadAQ(force){
+ if(aqLoading||(!force&&aqGrid.ok&&Date.now()-aqAt<30*6e4))return;aqLoading=true;if(!aqGrid.ok)toast("Chargement de la qualité de l'air…",0);
+ try{
+  const pts=[];for(let y=0;y<NY;y++)for(let x=0;x<NX;x++)pts.push([LATS[y],LONS[x]]);
+  for(let i=0;i<pts.length;i+=150){const ch=pts.slice(i,i+150);
+   const r=await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${ch.map(p=>p[0]).join(',')}&longitude=${ch.map(p=>p[1]).join(',')}&current=european_aqi`);
+   if(!r.ok)throw new Error('HTTP '+r.status);let j=await r.json();if(!Array.isArray(j))j=[j];j.forEach((o,k)=>{const v=o.current&&o.current.european_aqi;aqGrid.Q[i+k]=v==null?NaN:v})}
+  aqGrid.ok=true;aqAt=Date.now();
+  const W=512,H=256,id=aqTex.x.createImageData(W,H),p=id.data;
+  for(let y=0;y<H;y++){const lat=90-(y+.5)/H*180;for(let x=0;x<W;x++){const v=sampleW(aqGrid.Q,lat,(x+.5)/W*360-180,NX,NY,-180,LATS[0],STEP,STEP,true);if(isNaN(v))continue;const c=qcol(v),i=(y*W+x)*4;p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=150}}
+  aqTex.x.putImageData(id,0,0);aqTex.t.needsUpdate=true;L.aq.u.tex.value=aqTex.t;if(!force)toast('');applyLayers();
+ }catch(e){toast("Qualité de l'air indisponible pour le moment.",4000)}
+ aqLoading=false;
+}
+/* séismes : flux public de l'USGS (magnitude 2,5 et plus, dernières 24 h) */
+const timeU={value:0};
+const quakeU={time:timeU,pr:{value:Math.min(devicePixelRatio,2)},op:{value:1}};
+const quakeMat=new THREE.ShaderMaterial({uniforms:quakeU,transparent:true,depthWrite:false,
+ vertexShader:`attribute float mag,age;uniform float pr;varying float vA,vM;void main(){vA=age;vM=mag;gl_PointSize=(10.+mag*mag*3.2)*pr;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform float time,op;varying float vA,vM;void main(){vec2 q=gl_PointCoord-.5;float r=length(q)*2.;if(r>1.)discard;
+  float ph=fract(time*.45+vM*.37),ring=smoothstep(.09,0.,abs(r-ph))*(1.-ph),core=smoothstep(.34,.18,r);
+  vec3 c=mix(vec3(1.,.76,.1),vec3(1.,.18,.58),clamp((vM-3.)/3.,0.,1.));float fresh=1.-.55*clamp(vA/24.,0.,1.);
+  gl_FragColor=vec4(c,(core*.95+ring*.8)*fresh*op);}`});
+let quakePts=null,quakeAt=0,quakeLoading=false,quakeInfo=null;
+const qPlace=p=>(p||'').replace(/^\d+\s*km\s+[NSEW]{1,3}\s+of\s+/i,'près de ').replace(/^(near|off) the (east |west |north |south )?coast of /i,'au large de ').replace(/^offshore /i,'au large de ').replace(/^(.+) region$/i,'région $1');
+async function loadQuakes(force){
+ if(quakeLoading||(!force&&quakePts&&Date.now()-quakeAt<10*6e4))return;quakeLoading=true;
+ try{
+  const j=await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()});
+  const pos=[],mag=[],age=[];let best=null;const now=Date.now();
+  for(const f of j.features){const[lo,la]=f.geometry.coordinates,m=f.properties.mag;if(m==null)continue;const v=ll2v(la,lo,1.006);pos.push(v.x,v.y,v.z);mag.push(m);age.push((now-f.properties.time)/36e5);if(!best||m>best.m)best={m,place:f.properties.place,t:f.properties.time,la,lo}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('mag',new THREE.Float32BufferAttribute(mag,1));g.setAttribute('age',new THREE.Float32BufferAttribute(age,1));
+  if(quakePts){quakePts.geometry.dispose();scene.remove(quakePts)}quakePts=new THREE.Points(g,quakeMat);quakePts.visible=isOn('quakes');scene.add(quakePts);
+  quakeInfo={n:mag.length,best};quakeAt=Date.now();drawLegend();
+ }catch(e){toast('Séismes indisponibles pour le moment.',4000)}
+ quakeLoading=false;
+}
+const ago=t=>{const h=(Date.now()-t)/36e5;return h<1?`il y a ${Math.max(1,Math.round(h*60))} min`:`il y a ${Math.round(h)} h`};
 
 /* ---------- vent animé ---------- */
 const windTex=canvasTex(1024,512);L.wind.u.tex.value=windTex.t;
@@ -843,7 +910,6 @@ function mapCheck(t){
 
 /* ---------- aurores (NOAA OVATION) et champ magnétique ---------- */
 const SWPC='https://services.swpc.noaa.gov/';
-const timeU={value:0};
 const aurTex=canvasTex(1024,512);
 const auroraShells=[1.012,1.022,1.034,1.048].map((r,k)=>{
  const u={tex:{value:aurTex.t},sunDir,time:timeU,k:{value:k}};
@@ -953,6 +1019,7 @@ const isSnowCode=c=>SNOWCODES.has(c);
 const condColor=c=>isSnowCode(c)?'#8fe3ff':c>=95?'#c58cff':c>=51?'#4aa3ff':c>=45?'#9aabc8':c>=2?'#cfd8e6':'#ffb54a';
 
 /* ---------- météo d'un point ---------- */
+const POLL=[['birch_pollen','bouleau'],['alder_pollen','aulne'],['grass_pollen','graminées'],['mugwort_pollen','armoise'],['olive_pollen','olivier'],['ragweed_pollen','ambroisie']];
 let marker=null;
 const loadingCard=t=>`<div class="place">${esc(t)}</div><div class="sub">Chargement de la météo…</div>`;
 async function showPoint(lat,lon,name){
@@ -964,10 +1031,15 @@ async function showPoint(lat,lon,name){
    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,snowfall,snow_depth,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl,is_day`+
    `&hourly=temperature_2m,precipitation,snowfall,weather_code,precipitation_probability`+
    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,sunrise,sunset&timezone=auto&forecast_days=7`+(isFrance(lat,lon)?'&models=meteofrance_seamless':'');
-  const air=airFetch([lat.toFixed(3)],[lon.toFixed(3)]).then(a=>a[0]).catch(()=>null);
+  const ext=fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=temperature_850hPa,relative_humidity_850hPa,cape&daily=uv_index_max&forecast_days=1&timezone=auto`).then(r=>r.ok?r.json():null).catch(()=>null);
+  const aqp=fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=european_aqi,${POLL.map(p=>p[0]).join(',')}`).then(r=>r.ok?r.json():null).catch(()=>null);
   const mar=fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature,wave_height`).then(r=>r.json()).catch(()=>null);
   const [w,g]=await Promise.all([fetch(u).then(r=>r.json()),name?null:fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=fr`).then(r=>r.json()).catch(()=>null)]);
-  const c=w.current,d=w.daily,h=w.hourly,mc=((await mar)||{}).current||{},am=await air,amName=am&&airName(am.te,am.rh);
+  const c=w.current,d=w.daily,h=w.hourly,mc=((await mar)||{}).current||{},xw=await ext,xa=(await aqp||{}).current||{};let am=null,cape=null,uv=null;
+  if(xw&&xw.hourly){const hh=xw.hourly,loc=new Date(Date.now()+(xw.utc_offset_seconds||0)*1e3).toISOString().slice(0,13)+':00',ii=Math.max(0,hh.time.indexOf(loc));
+   const t8=hh.temperature_850hPa[ii],r8=hh.relative_humidity_850hPa[ii];am={t:t8,rh:r8,te:thetaE(t8,r8)};cape=hh.cape?hh.cape[ii]:null;uv=xw.daily&&xw.daily.uv_index_max?xw.daily.uv_index_max[0]:null}
+  const amName=am&&airName(am.te,am.rh);
+  const aqi=xa.european_aqi,pol=POLL.map(([k,n])=>[n,xa[k]]).filter(p=>p[1]>0).sort((a,b)=>b[1]-a[1])[0];
   const place=name||(g&&(g.city||g.locality||g.principalSubdivision||g.countryName))||'Océan ou zone isolée';
   const country=!name&&g&&g.countryName&&g.countryName!==place?g.countryName:'';
   const hm=s=>s?s.slice(11,16):'–';
@@ -993,15 +1065,20 @@ async function showPoint(lat,lon,name){
    <div class="tile"><small>Pluie</small><b>${c.precipitation} mm/h</b></div>
    <div class="tile"><small>Vent ${dirName(c.wind_direction_10m)}</small><b>${Math.round(c.wind_speed_10m)} km/h</b></div>
    <div class="tile"><small>Rafales</small><b>${Math.round(c.wind_gusts_10m)} km/h</b></div>
-   <div class="tile"><small>Nuages</small><b>${c.cloud_cover} %</b></div>
+   <div class="tile"><small>Nuages</small><b>${Math.round(c.cloud_cover)} %</b></div>
    <div class="tile"><small>Humidité</small><b>${c.relative_humidity_2m} %</b></div>
    <div class="tile"><small>Pression${c.pressure_msl>=1020?' · haute':c.pressure_msl<=1005?' · basse':''}</small><b>${Math.round(c.pressure_msl)} hPa</b></div>
    ${amName?`<div class="tile" title="θe à 850 hPa : ${Math.round(am.te)} K"><small>Masse d'air</small><b style="font-size:15px;color:rgb(${acol(am.te).map(Math.round)})">${esc(amName.charAt(4).toUpperCase()+amName.slice(5))}</b></div>`:''}
+   ${cape!=null?`<div class="tile" title="CAPE ${Math.round(cape)} J/kg"><small>Orages</small><b style="color:${cape>=1000?'#ff8c28':cape>=400?'var(--sun)':'var(--ink)'}">${cape<150?'peu probables':cape<400?'possibles':cape<1000?'probables':cape<2500?'forts':'violents'}</b></div>`:''}
+   ${uv!=null?`<div class="tile"><small>UV max</small><b>${Math.round(uv)} · ${uv<3?'faible':uv<6?'modéré':uv<8?'élevé':uv<11?'très élevé':'extrême'}</b></div>`:''}
+   ${aqi!=null?`<div class="tile"><small>Qualité de l'air</small><b style="color:rgb(${qcol(aqi).map(Math.round)})">${aqName(aqi)}</b></div>`:''}
+   ${pol?`<div class="tile"><small>Pollens · ${esc(pol[0])}</small><b>${pol[1]<10?'faible':pol[1]<50?'modéré':pol[1]<200?'élevé':'très élevé'}</b></div>`:''}
    <div class="tile"><small>Soleil</small><b>${esc(hm(d.sunrise[0]))}–${esc(hm(d.sunset[0]))}</b></div>
   </div>
   <h3>Prochaines 24 heures</h3><div class="hours">${hrs.join('')}</div>
   <h3>7 prochains jours</h3><div class="days">${days}</div>
-  <div class="note">${lat.toFixed(2)}°, ${lon.toFixed(2)}° · prévisions ${isFrance(lat,lon)?'Météo-France (AROME/ARPEGE) via Open-Meteo':'Open-Meteo'}</div>`);
+  <button class="share" data-share="${lat.toFixed(2)},${lon.toFixed(2)}" data-name="${esc(place)}">Partager ce lieu</button>
+  <div class="note">${lat.toFixed(2)}°, ${lon.toFixed(2)}° · prévisions ${isFrance(lat,lon)?'Météo-France (AROME/ARPEGE) via Open-Meteo':'Open-Meteo'}${aqi!=null||pol?' · air et pollens : CAMS via Open-Meteo':''}</div>`);
  }catch(e){openSheet(`<div class="place">${esc(name||'Ce point')}</div><div class="sub">Météo indisponible pour le moment. Réessayez dans un instant.</div>`)}
 }
 function flyTo(lat,lon,dd){if(mapOn){map.flyTo([lat,lon],Math.max(map.getZoom(),dd&&dd<1.2?11:9),{duration:1});return}const dist=dd||(frOn&&inFR(lat,lon)?Math.min(camera.position.length(),1.5):Math.max(1.9,Math.min(camera.position.length(),2.6))),from=camera.position.clone(),to=ll2v(lat,lon,dist),t0=performance.now();controls.autoRotate=false;
@@ -1056,7 +1133,7 @@ async function refresh(){
   progress(.15);
   await loadGrid();
   progress(.95);
-  drawClouds();drawTemp();drawRainFallback();try{drawPressure()}catch(_){}if(isOn('air'))loadAir(true);
+  drawClouds();drawTemp();drawRainFallback();try{drawPressure()}catch(_){}if(isOn('air')||isOn('storm'))loadAir(true);if(isOn('aq'))loadAQ(true);if(isOn('quakes'))loadQuakes(true);
   if(grid.SST)earthU.sstT.value=sstTexture(grid.SST,512,256,{a:-90,b:90,w:-180,e:180},(la,lo)=>sampleW(grid.SST,la,lo,NX,NY,-180,LATS[0],STEP,STEP,true));
   const snowPts=[];for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const j=y*NX+x;if(SNOWCODES.has(grid.W[j])||grid.S[j]>0)snowPts.push([LATS[y],LONS[x]])}
   for(const c of cities)if(c.snowing)snowPts.push([c.lat,c.lon]);
@@ -1067,6 +1144,8 @@ async function refresh(){
  }catch(e){progress(1);toast('Le service météo ne répond pas. Nouvel essai dans 2 minutes.',8000);setTimeout(refresh,12e4)}
 }
 applyLayers();refresh();loadSnowCover();
+{const q=new URLSearchParams(location.search),la=parseFloat(q.get('lat')),lo=parseFloat(q.get('lon'));
+ if(Math.abs(la)<=90&&Math.abs(lo)<=180){controls.autoRotate=false;setTimeout(()=>{flyTo(la,lo,1.7);showPoint(la,lo,q.get('n')||undefined)},600)}}
 setInterval(()=>{if(!document.hidden){refresh();refreshFR()}},36e5);
 $('#frbtn').addEventListener('click',()=>{if(mapOn)closeMap();flyTo(46.6,2.4,1.45)});
 $('#hdbtn').addEventListener('click',()=>{hdEnabled=!hdEnabled;try{localStorage.setItem('globeHD',hdEnabled?'1':'0')}catch(_){}if(!hdEnabled&&FR)clearHD();applyLayers();toast(hdEnabled?'Détail HD activé : zoome sur une région':'Détail HD désactivé',2500)});
@@ -1079,6 +1158,9 @@ function showStations(){
  const rows=stData.length?[...stData].sort((a,b)=>b.depth-a.depth).map(s=>`<button class="snowrow" data-st="${esc(s.name)}">${esc(s.name)} <span>${s.depth} cm au sol · +${s.next} cm sur 3 j · ${Math.round(s.t)}°</span></button>`).join(''):'<div class="sub">Chargement des stations…</div>';
  openSheet(`<div class="place">Neige dans les stations</div><div class="sub">Modèle Météo-France, à l'altitude de chaque station</div><h3>Neige au sol, neige attendue sur 3 jours, température</h3>${rows}<div class="note">Estimations du modèle, pas des relevés officiels des stations.</div>`);
 }
+body.addEventListener('click',async e=>{const b=e.target.closest('[data-share]');if(!b)return;const[la,lo]=b.dataset.share.split(','),nm=b.dataset.name||'';
+ const url=location.origin+location.pathname+`?lat=${la}&lon=${lo}`+(nm?`&n=${encodeURIComponent(nm)}`:'');
+ try{if(navigator.share){await navigator.share({title:nm?`Météo · ${nm}`:'Météo en direct',url});return}await navigator.clipboard.writeText(url);toast('Lien copié',2500)}catch(_){}});
 body.addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b){const s=stData.find(x=>x.name===b.dataset.st);if(s){flyTo(s.lat,s.lon,1.15);showPoint(s.lat,s.lon,s.name)}}});
 setInterval(()=>{if(!document.hidden)loadSnowCover()},6*36e5);
 
@@ -1105,7 +1187,7 @@ function frame(t){
   for(const[c,x,y]of cand){if(!c.w)c.w=c.e.textContent.length*(c.r===1?8.2:6.8)+34;const h=c.r===1?24:20,bx=[x-c.w/2,y-h*1.25,x+c.w/2,y];
    if(placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1])){c.e.style.display='none';continue}
    placed.push(bx);c.e.style.display='';c.e.style.left=x+'px';c.e.style.top=y+'px'}}
- stepFades();{const D=Math.max(.02,camera.position.length()-1),k=D*Math.tan(22.5*D2R)/innerHeight;for(const r of RIB)r.u.wid.value=r.u.px.value*k}
+ stepFades();earthU.cloudOn.value=L.clouds.mesh.visible?L.clouds.u.op.value:0;{const D=Math.max(.02,camera.position.length()-1),k=D*Math.tan(22.5*D2R)/innerHeight;for(const r of RIB)r.u.wid.value=r.u.px.value*k}
  if(isOn('pres')&&presLines){
   const cn=tmp2.copy(camera.position).normalize(),lim=1.0/camera.position.length()*1.02;
   for(const m of pmarks){if(m.p.dot(cn)<=lim){m.e.style.display='none';continue}tmp.copy(m.p).project(camera);m.e.style.display='';m.e.style.left=(tmp.x+1)/2*innerWidth+'px';m.e.style.top=(1-tmp.y)/2*innerHeight+'px'}}
