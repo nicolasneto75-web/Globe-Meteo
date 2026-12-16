@@ -469,7 +469,7 @@ function applyLayers(){
  fadeTo(L.aq.mesh,L.aq.u,isOn('aq')&&aqGrid.ok);if(isOn('aq'))loadAQ();
  fadeTo(quakePts,quakeU,isOn('quakes'));if(isOn('quakes'))loadQuakes();
  fadeTo(presLines,presU,isOn('pres'),.92);$('#plabels').style.display=isOn('pres')?'':'none';
- fadeTo(bordLines,bordU,isOn('borders'),.38);if(isOn('borders'))loadBorders();
+ fadeTo(bordLines,bordU,isOn('borders'),.62);if(isOn('borders'))loadBorders();
  flakes.visible=isOn('flakes');
  for(const m of auroraShells)m.visible=isOn('aurora');sstOnU.value=isOn('sst')?1:0;fieldGroup.visible=isOn('magnet');
  for(const k of ['temp','snow','rain','clouds'])FL[k].mesh.visible=frOn&&isOn(k)&&(k==='snow'||fg.ok);
@@ -656,7 +656,7 @@ function drawPressure(){
 }
 
 /* ---------- frontières des pays (Natural Earth 1:50 m, paquet world-atlas) ---------- */
-const bordR=ribbonMat(1.1,.38);RIB.push(bordR);const bordU=bordR.u;let bordLines=null,bordLoading=false;
+const bordR=ribbonMat(1.5,.62,1);RIB.push(bordR);const bordU=bordR.u;let bordLines=null,bordLoading=false;
 async function loadBorders(){
  if(bordLines||bordLoading)return;bordLoading=true;
  try{
@@ -666,7 +666,7 @@ async function loadBorders(){
   t.objects.countries.geometries.forEach((g,gi)=>{const walk=a=>{if(typeof a==='number'){const i=a<0?~a:a;if(owner[i]<0)owner[i]=gi;else if(owner[i]!==gi)shared[i]=1}else if(a)a.forEach(walk)};walk(g.arcs)});
   const c=[.88,.92,1],segs=[];
   t.arcs.forEach((a,i)=>{if(!shared[i])return;let x=0,y=0,pl=null,pa=null;for(const[dx,dy]of a){x+=dx;y+=dy;const lo=x*sx+tx,la=y*sy+ty;if(pl!==null&&Math.abs(lo-pl)<180)segs.push([pa,pl,la,lo,c]);pl=lo;pa=la}});
-  bordLines=new THREE.Mesh(ribbonGeo(segs,1.0045),bordR.m);bordLines.visible=false;scene.add(bordLines);fadeTo(bordLines,bordU,isOn('borders'),.38);
+  bordLines=new THREE.Mesh(ribbonGeo(segs,1.0045),bordR.m);bordLines.renderOrder=6;bordLines.visible=false;scene.add(bordLines);fadeTo(bordLines,bordU,isOn('borders'),.62);
  }catch(e){}
  bordLoading=false;
 }
