@@ -110,6 +110,11 @@ h3{font-size:14px;color:var(--mute);font-weight:700;margin:18px 0 8px}
 .snowrow{display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px 0;border-bottom:1px solid var(--line);text-align:left;min-height:48px;font-weight:700}
 .snowrow span{color:var(--ice);font-weight:500;font-size:13px}
 .note{color:var(--mute);font-size:12px;margin-top:14px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acts .share{margin-top:14px}
+.moonsvg{flex:none;width:76px;height:76px;filter:drop-shadow(0 0 14px rgba(241,236,216,.25))}
+.pls{display:flex;flex-direction:column}.plr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}.plr:first-child{border-top:0}
+.plr b{font-size:15px}.plr .br{font-size:12px;font-weight:700;text-align:right;align-self:center}.plr .w{grid-column:1/3;color:var(--mute);font-size:13px}
+.plr.off b{color:var(--mute);font-weight:600}
 .note a{color:var(--mute)}
 
 #map{position:fixed;inset:0;z-index:3;display:none;background:#0b1424}
@@ -210,6 +215,55 @@ function subsolar(d){
  return{lat:dec/D2R,lon};
 }
 
+/* ---------- ciel : Lune et planètes (calculs locaux, méthode de P. Schlyter) ---------- */
+const nrm=a=>((a%360)+360)%360,sd=a=>Math.sin(a*D2R),cd=a=>Math.cos(a*D2R);
+const skyD=t=>t/864e5+2440587.5-2451543.5;
+function kep(M,e){let E=M+e/D2R*sd(M)*(1+e*cd(M));for(let k=0;k<6;k++)E=E-(E-e/D2R*sd(E)-M)/(1-e*cd(E));return E}
+function orbit(N,i,w,a,e,M){const E=kep(nrm(M),e),xv=a*(cd(E)-e),yv=a*Math.sqrt(1-e*e)*sd(E),v=Math.atan2(yv,xv)/D2R,r=Math.hypot(xv,yv);
+ const x=r*(cd(N)*cd(v+w)-sd(N)*sd(v+w)*cd(i)),y=r*(sd(N)*cd(v+w)+cd(N)*sd(v+w)*cd(i)),z=r*sd(v+w)*sd(i);
+ return{lon:nrm(Math.atan2(y,x)/D2R),lat:Math.atan2(z,Math.hypot(x,y))/D2R,r}}
+function sunEcl(d){const w=282.9404+4.70935e-5*d,e=.016709-1.151e-9*d,M=nrm(356.047+.9856002585*d),E=kep(M,e),xv=cd(E)-e,yv=Math.sqrt(1-e*e)*sd(E);
+ return{lon:nrm(Math.atan2(yv,xv)/D2R+w),r:Math.hypot(xv,yv),M,L:nrm(w+M)}}
+function moonEcl(d){const N=125.1228-.0529538083*d,w=318.0634+.1643573223*d,M=nrm(115.3654+13.0649929509*d),o=orbit(N,5.1454,w,60.2666,.0549,M);
+ const s=sunEcl(d),Lm=nrm(N+w+M),D=Lm-s.L,F=Lm-N,Ms=s.M;
+ o.lon=nrm(o.lon-1.274*sd(M-2*D)+.658*sd(2*D)-.186*sd(Ms)-.059*sd(2*M-2*D)-.057*sd(M-2*D+Ms)+.053*sd(M+2*D)+.046*sd(2*D-Ms)+.041*sd(M-Ms)-.035*sd(D)-.031*sd(M+Ms)-.015*sd(2*F-2*D)+.011*sd(M-4*D));
+ o.lat+=-.173*sd(F-2*D)-.055*sd(M-F-2*D)-.046*sd(M+F-2*D)+.033*sd(F+2*D)+.017*sd(2*M+F);o.r+=-.58*cd(M-2*D)-.46*cd(2*D);return o}
+const PLN=[['Mercure',d=>[48.3313+3.24587e-5*d,7.0047+5e-8*d,29.1241+1.01444e-5*d,.387098,.205635+5.59e-10*d,168.6562+4.0923344368*d],(r,R,F)=>-.36+5*Math.log10(r*R)+.027*F+2.2e-13*F**6],
+ ['Vénus',d=>[76.6799+2.4659e-5*d,3.3946+2.75e-8*d,54.891+1.38374e-5*d,.72333,.006773-1.302e-9*d,48.0052+1.6021302244*d],(r,R,F)=>-4.34+5*Math.log10(r*R)+.013*F+4.2e-7*F**3],
+ ['Mars',d=>[49.5574+2.11081e-5*d,1.8497-1.78e-8*d,286.5016+2.92961e-5*d,1.523688,.093405+2.516e-9*d,18.6021+.5240207766*d],(r,R,F)=>-1.51+5*Math.log10(r*R)+.016*F],
+ ['Jupiter',d=>[100.4542+2.76854e-5*d,1.303-1.557e-7*d,273.8777+1.64505e-5*d,5.20256,.048498+4.469e-9*d,19.895+.0830853001*d],(r,R,F)=>-9.25+5*Math.log10(r*R)+.014*F],
+ ['Saturne',d=>[113.6634+2.3898e-5*d,2.4886-1.081e-7*d,339.3939+2.97661e-5*d,9.55475,.055546-9.499e-9*d,316.967+.0334442282*d],(r,R,F)=>-8.88+5*Math.log10(r*R)+.044*F]];
+function planetEcl(k,d){const[,el,mag]=PLN[k],o=orbit(...el(d));
+ if(k>=3){const Mj=nrm(19.895+.0830853001*d),Ms=nrm(316.967+.0334442282*d);
+  if(k===3)o.lon+=-.332*sd(2*Mj-5*Ms-67.6)-.056*sd(2*Mj-2*Ms+21)+.042*sd(3*Mj-5*Ms+21)-.036*sd(Mj-2*Ms)+.022*cd(Mj-Ms)+.023*sd(2*Mj-3*Ms+52)-.016*sd(Mj-5*Ms-69);
+  else{o.lon+=.812*sd(2*Mj-5*Ms-67.6)-.229*cd(2*Mj-4*Ms-2)+.119*sd(Mj-2*Ms-3)+.046*sd(2*Mj-6*Ms-69)+.014*sd(Mj-3*Ms+32);o.lat+=-.02*cd(2*Mj-4*Ms-2)+.018*sd(2*Mj-6*Ms-49)}}
+ const s=sunEcl(d),xh=o.r*cd(o.lon)*cd(o.lat),yh=o.r*sd(o.lon)*cd(o.lat),zh=o.r*sd(o.lat),xg=xh+s.r*cd(s.lon),yg=yh+s.r*sd(s.lon),R=Math.hypot(xg,yg,zh);
+ const F=Math.acos(Math.max(-1,Math.min(1,(o.r*o.r+R*R-s.r*s.r)/(2*o.r*R))))/D2R;
+ return{lon:nrm(Math.atan2(yg,xg)/D2R),lat:Math.atan2(zh,Math.hypot(xg,yg))/D2R,mag:mag(o.r,R,F)}}
+function ecl2eq(o,d){const ob=23.4393-3.563e-7*d,x=cd(o.lon)*cd(o.lat),y=sd(o.lon)*cd(o.lat),z=sd(o.lat),ye=y*cd(ob)-z*sd(ob),ze=y*sd(ob)+z*cd(ob);
+ return{ra:nrm(Math.atan2(ye,x)/D2R),dec:Math.atan2(ze,Math.hypot(x,ye))/D2R}}
+const gmstD=t=>nrm(280.46061837+360.98564736629*(t/864e5+2440587.5-2451545));
+function altAz(q,t,lat,lon){const H=gmstD(t)+lon-q.ra,sa=sd(lat)*sd(q.dec)+cd(lat)*cd(q.dec)*cd(H);
+ return{alt:Math.asin(sa)/D2R,az:nrm(Math.atan2(sd(H),cd(H)*sd(lat)-Math.tan(q.dec*D2R)*cd(lat))/D2R+180)}}
+const bodyEq=(b,t)=>{const d=skyD(t);return ecl2eq(b==='sun'?{lon:sunEcl(d).lon,lat:0}:b==='moon'?moonEcl(d):planetEcl(b,d),d)};
+function moonPhase(t){const d=skyD(t),m=moonEcl(d),s=sunEcl(d),el=nrm(m.lon-s.lon),k=(1-cd(m.lat)*cd(el))/2;return{k,wax:el<180,el}}
+function moonPhaseName(p){return p.k<.03?'Nouvelle lune':p.k>.97?'Pleine lune':p.k>.44&&p.k<.56?(p.wax?'Premier quartier':'Dernier quartier'):p.k<.5?(p.wax?'Premier croissant':'Dernier croissant'):(p.wax?'Gibbeuse croissante':'Gibbeuse décroissante')}
+function nextPhase(t,target){let prev=null;for(let k=0;k<=31*8;k++){const tt=t+k*3*36e5,e=nrm(moonPhase(tt).el-target+180)-180;if(prev&&prev[1]<0&&e>=0&&e-prev[1]<90)return prev[0]+(tt-prev[0])*(-prev[1])/(e-prev[1]);prev=[tt,e]}return null}
+function sublunar(t){const q=bodyEq('moon',t);let lon=q.ra-gmstD(t);lon=((lon+540)%360)-180;return{lat:q.dec,lon}}
+const DIR8=['nord','nord-est','est','sud-est','sud','sud-ouest','ouest','nord-ouest'],dir8=a=>DIR8[Math.round(nrm(a)/45)%8];
+function skyNight(lat,lon,t0){
+ const st=10*6e4,n=24*6+1,T=[],sun=[],moon=[],pl=PLN.map(()=>[]);
+ for(let i=0;i<n;i++){const t=t0+i*st;T.push(t);sun.push(altAz(bodyEq('sun',t),t,lat,lon).alt);moon.push(altAz(bodyEq('moon',t),t,lat,lon));PLN.forEach((_,k)=>pl[k].push(altAz(bodyEq(k,t),t,lat,lon)))}
+ const cross=(arr,h0,up)=>{for(let i=1;i<n;i++){const a=arr[i-1]-h0,b=arr[i]-h0;if(up?(a<0&&b>=0):(a>=0&&b<0))return T[i-1]+st*a/(a-b)}return null};
+ const ma=moon.map(o=>o.alt),res={T,sun,moonRise:cross(ma,.125,1),moonSet:cross(ma,.125,0),moonUp:ma[0]>.125,moonNow:moon[0],planets:[]};
+ let n0=sun.findIndex(a=>a<-7),n1=n0;if(n0>=0)while(n1+1<n&&sun[n1+1]<-7)n1++;
+ res.night=n0<0?null:{from:T[n0],to:T[n1],now:n0===0};
+ PLN.forEach(([name],k)=>{let s=null,e=null,best=null;
+  if(n0>=0)for(let i=n0;i<=n1;i++){const ok=pl[k][i].alt>7;if(ok){if(s==null)s=i;e=i;if(!best||pl[k][i].alt>best.alt)best={...pl[k][i],i}}else if(s!=null)break}
+  if(s!=null&&e-s>=2){const mag=planetEcl(k,skyD(T[best.i])).mag;res.planets.push({name,from:T[s],to:T[e],alt:best.alt,dir:dir8(best.az),mag,openStart:s===0})}
+  else res.planets.push({name,none:true})});
+ return res}
+
 /* ---------- scène ---------- */
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -227,8 +281,20 @@ addEventListener('resize',resize);resize();
 /* étoiles */
 {const g=new THREE.BufferGeometry(),p=[];for(let i=0;i<3000;i++){const v=new THREE.Vector3().randomDirection?new THREE.Vector3().randomDirection():new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();v.multiplyScalar(40+Math.random()*20);p.push(v.x,v.y,v.z)}
 g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaabbdd,size:0.08,transparent:true,opacity:.8})))}
-
+/* Lune 3D : direction réelle, phase éclairée par le Soleil, même face tournée vers la Terre */
 const sunDir={value:new THREE.Vector3(1,0,0)};
+const MOON_D=9;
+const moon=new THREE.Mesh(new THREE.SphereGeometry(.27,48,32),new THREE.ShaderMaterial({uniforms:{sunDir},
+ vertexShader:`varying vec3 vN;varying vec3 vO;void main(){vN=normalize((modelMatrix*vec4(normal,0.)).xyz);vO=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 sunDir;varying vec3 vN;varying vec3 vO;
+float h(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,45.164)))*43758.5453);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+void main(){vec3 o=normalize(vO);float m=n3(o*2.3+3.)*.6+n3(o*5.1)*.28+n3(o*13.)*.12;float alb=mix(.36,.8,smoothstep(.4,.6,m))*(.92+.16*n3(o*31.));
+ float l=max(dot(normalize(vN),sunDir),0.);gl_FragColor=vec4(vec3(alb)*vec3(1.,.97,.92)*(smoothstep(0.,.08,l)*l*1.25+.022),1.);}`}));
+scene.add(moon);
+function updMoon(now){const m=sublunar(now.getTime());moon.position.copy(ll2v(m.lat,m.lon,MOON_D));moon.lookAt(0,0,0)}
+updMoon(new Date());
+
 const loader=new THREE.TextureLoader();loader.setCrossOrigin('anonymous');
 const GIBS='https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&CRS=EPSG:4326&BBOX=-90,-180,90,180&STYLES=';
 const gibs=(layer,w,fmt,time)=>`${GIBS}&LAYERS=${layer}&WIDTH=${w}&HEIGHT=${w/2}&FORMAT=${fmt}${fmt==='image/png'?'&TRANSPARENT=TRUE':''}${time?'&TIME='+time:''}`;
@@ -379,7 +445,7 @@ for(const[k,,on]of layerDefs)if(!(k in layerState))layerState[k]=on;
 const LDEF=Object.fromEntries(layerDefs.map(([k,,on])=>[k,on])),FULL_OFF=['air','aq','magnet'];
 const isFull=(st=layerState)=>layerDefs.every(([k])=>FULL_OFF.includes(k)?!st[k]:st[k]);
 let legendMin=innerWidth<700||innerHeight<900;
-$('#chips').innerHTML=`<button class="chip glass all" id="allbtn"><b>Tout afficher</b></button><button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
+$('#chips').innerHTML=`<button class="chip glass all" id="allbtn"><b>Tout afficher</b></button><button class="chip glass" id="hdbtn" style="--c:#5ff2ff" aria-pressed="true"><i></i>Détail HD</button><button class="chip glass" id="frbtn">France</button><button class="chip glass" id="stbtn" style="display:none">Stations de ski</button><button class="chip glass" id="stylebtn" style="--c:#ff2d95">Style : <span id="stylename"></span></button>`+layerDefs.map(([k,n,,c])=>`<button class="chip glass" data-k="${k}" style="--c:${c}" aria-pressed="${layerState[k]}"><i></i>${n}</button>`).join('')+`<button class="chip glass" id="snowbtn">Où neige-t-il ?</button><button class="chip glass" id="skybtn" style="border-color:#d9d2ff;color:#ece8ff">Ciel cette nuit</button><button class="chip glass" id="spacebtn" style="border-color:#3dff9a;color:#3dff9a">Météo spatiale</button>`;
 const isOn=k=>layerState[k];
 function applyLayers(){
  for(const k of ['temp','snow','rain','clouds','wind'])fadeTo(L[k].mesh,L[k].u,isOn(k));
@@ -1020,6 +1086,46 @@ function showSpace(){
  <div class="note">Les voiles verts et violets autour des pôles sont la prévision OVATION de la NOAA pour les 30 à 90 prochaines minutes : plus c'est lumineux, plus les aurores sont probables. Les lignes bleues et violettes montrent le champ magnétique terrestre (modèle de dipôle incliné, pôle nord magnétique vers 81° N, 73° O), comprimé côté Soleil et étiré en queue côté nuit selon la vitesse du vent solaire. Un Bz négatif (vers le sud) favorise les aurores.</div>`);
 }
 
+/* ---------- ciel de la nuit (Lune, planètes) ---------- */
+function moonSVG(p,south){const r=34,rx=Math.abs(1-2*p.k)*r;let right=p.wax;if(south)right=!right;
+ const d=p.k<.01?'':p.k>.99?`M0,-${r}A${r},${r} 0 1 1 0,${r}A${r},${r} 0 1 1 0,-${r}`:right?`M0,-${r}A${r},${r} 0 0 1 0,${r}A${rx},${r} 0 0 ${p.k<.5?0:1} 0,-${r}`:`M0,-${r}A${r},${r} 0 0 0 0,${r}A${rx},${r} 0 0 ${p.k<.5?1:0} 0,-${r}`;
+ return`<svg class="moonsvg" viewBox="-38 -38 76 76" aria-hidden="true"><circle r="${r}" fill="#1b2133" stroke="rgba(255,255,255,.08)"/>${d?`<path d="${d}" fill="#f1ecd8"/>`:''}</svg>`}
+const nearCity=(la,lo)=>{let b=null,bd=9;for(const c of CITIES){const dd=(c[1]-la)**2+((c[2]-lo)*Math.cos(la*D2R))**2;if(dd<bd){bd=dd;b=c[0]}}return b};
+let lastPt=null,skyLast=null;
+async function showSky(lat,lon,name,off){
+ name=name||nearCity(lat,lon)||`${lat.toFixed(1)}°, ${lon.toFixed(1)}°`;
+ openSheet('<div class="place">Ciel de cette nuit</div><div class="sub">Calcul de la position de la Lune et des planètes…</div>');
+ const now=Date.now();let clouds=null,approx=false;
+ try{const j=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&hourly=cloud_cover&forecast_days=2&timezone=GMT`).then(r=>{if(!r.ok)throw 0;return r.json()});
+  if(off==null){const t=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&daily=sunrise&forecast_days=1&timezone=auto`).then(r=>r.json()).catch(()=>null);if(t&&t.utc_offset_seconds!=null)off=t.utc_offset_seconds}
+  skyLast=j}catch(_){}
+ if(off==null){off=Math.round(lon/15)*3600;approx=true}
+ const n=skyNight(lat,lon,now),p=moonPhase(now),pn=moonPhaseName(p),full=nextPhase(now,180),nw=nextPhase(now,0);
+ if(skyLast&&skyLast.hourly){const h=skyLast.hourly,vals=[];for(let i=0;i<n.T.length;i+=6){if(n.sun[i]>=-7)continue;const k=h.time.indexOf(new Date(n.T[i]).toISOString().slice(0,13)+':00');if(k>=0&&h.cloud_cover[k]!=null)vals.push(h.cloud_cover[k])}
+  if(vals.length)clouds=vals.reduce((a,b)=>a+b,0)/vals.length}
+ const day=t=>new Date(t+off*1e3).toISOString().slice(0,10),hm=t=>t==null?'–':(day(t)!==day(now)?'demain ':'')+new Date(t+off*1e3).toISOString().slice(11,16),dt=t=>t==null?'–':new Date(t+off*1e3).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+ const bright=m=>m<-2?'très brillante':m<.5?'brillante':m<2.5?'visible à l’œil nu':'discrète',high=a=>a>45?'haute dans le ciel':a>20?'à mi-hauteur':'basse sur l’horizon';
+ const vis=n.planets.filter(q=>!q.none).sort((a,b)=>a.mag-b.mag),hid=n.planets.filter(q=>q.none).map(q=>q.name);
+ const obs=clouds==null?null:clouds<25?['idéales','#5ff2ff']:clouds<50?['correctes','#b6ff3b']:clouds<80?['difficiles','#ffc21a']:['ciel couvert','#ff7a9a'];
+ openSheet(`<div class="place">Ciel de cette nuit</div>
+ <div class="sub">${esc(name)} · ${n.night?(n.night.now?'nuit noire jusqu’à '+hm(n.night.to):'nuit noire de '+hm(n.night.from)+' à '+hm(n.night.to)):'pas de nuit noire en ce moment'}${approx?' · heures approximatives':''}</div>
+ <div class="now">${moonSVG(p,lat<0)}<div class="cond">${esc(pn)}<div>Lune éclairée à ${Math.round(p.k*100)} %${n.moonUp?' · levée en ce moment':''}</div></div></div>
+ <div class="tiles">
+  <div class="tile"><small>Lever de la Lune</small><b>${hm(n.moonRise)}</b></div>
+  <div class="tile"><small>Coucher de la Lune</small><b>${hm(n.moonSet)}</b></div>
+  ${obs?`<div class="tile"><small>Nuages la nuit</small><b>${Math.round(clouds)} %</b></div>`:''}
+  ${obs?`<div class="tile"><small>Pour observer</small><b style="color:${obs[1]}">${obs[0]}</b></div>`:''}
+  <div class="tile"><small>Pleine lune</small><b>${esc(dt(full))}</b></div>
+  <div class="tile"><small>Nouvelle lune</small><b>${esc(dt(nw))}</b></div>
+ </div>
+ <h3>Planètes visibles</h3>
+ <div class="pls">${vis.length?vis.map(q=>`<div class="plr"><b>${esc(q.name)}</b><span class="br" style="color:${q.mag<-2?'var(--sun)':q.mag<.5?'#ffe7a8':'var(--mute)'}">${bright(q.mag)}</span><span class="w">${q.openStart?'dès maintenant':'de '+hm(q.from)} jusqu’à ${hm(q.to)} · vers le ${q.dir}, ${high(q.alt)}</span></div>`).join(''):'<div class="plr off"><b>Aucune planète bien placée cette nuit</b></div>'}
+ ${hid.length?`<div class="plr off"><b>${esc(hid.join(', '))}</b><span class="w">${n.night&&n.night.now?(hid.length>1?'déjà couchées':'déjà couchée')+' ou trop près du Soleil':'trop près du Soleil ou sous l’horizon cette nuit'}</span></div>`:''}</div>
+ <div class="acts"><button class="share" data-moon="1">Voir la Lune sur le globe</button><button class="share" data-share="${lat.toFixed(2)},${lon.toFixed(2)}" data-name="${esc(name)}">Partager ce lieu</button></div>
+ <div class="note">Positions calculées dans votre navigateur, à quelques minutes près. Une planète brille d’une lumière fixe, sans scintiller comme les étoiles. Sur le globe, la petite Lune est placée dans sa vraie direction et éclairée comme dans le ciel.</div>`);
+}
+function lookAtMoon(){const m=sublunar(Date.now());flyTo(-m.lat+26,m.lon+180,4.6)}
+
 /* ---------- fiche (bas d'écran / panneau) ---------- */
 const sheet=$('#sheet'),body=$('#sheetbody');
 function openSheet(html){body.innerHTML=html;body.scrollTop=0;sheet.classList.add('on')}
@@ -1071,6 +1177,7 @@ async function showPoint(lat,lon,name){
    const extra=sn?`${d.snowfall_sum[i]} cm de neige`:d.precipitation_sum[i]>=.5?`${d.precipitation_sum[i]} mm`:WMO[d.weather_code[i]]||'';
    return `<div class="day"><span class="d">${esc(lbl)}</span><span class="c ${sn?'sn':''}">${esc(extra)}</span><span class="lo">${Math.round(d.temperature_2m_min[i])}°</span><div class="track"><i style="left:${a}%;width:${Math.max(4,b-a)}%;background:linear-gradient(90deg,${tcss(d.temperature_2m_min[i])},${tcss(d.temperature_2m_max[i])})"></i></div><b>${Math.round(d.temperature_2m_max[i])}°</b></div>`}).join('');
   const snowNow=c.snowfall>0||isSnowCode(c.weather_code);
+  lastPt={lat,lon,name:place,off:w.utc_offset_seconds};const mp=moonPhase(Date.now());
   openSheet(`<div class="place">${esc(place)}</div>
   <div class="sub">${country?esc(country)+' · ':''}heure locale ${esc(hm(c.time))} · ${c.is_day?'jour':'nuit'}</div>
   <div class="now"><div class="big" style="color:${tcss(c.temperature_2m)}">${Math.round(c.temperature_2m)}°</div>
@@ -1091,10 +1198,11 @@ async function showPoint(lat,lon,name){
    ${aqi!=null?`<div class="tile"><small>Qualité de l'air</small><b style="color:rgb(${qcol(aqi).map(Math.round)})">${aqName(aqi)}</b></div>`:''}
    ${pol?`<div class="tile"><small>Pollens · ${esc(pol[0])}</small><b>${pol[1]<10?'faible':pol[1]<50?'modéré':pol[1]<200?'élevé':'très élevé'}</b></div>`:''}
    <div class="tile"><small>Soleil</small><b>${esc(hm(d.sunrise[0]))}–${esc(hm(d.sunset[0]))}</b></div>
+   <div class="tile"><small>Lune · ${Math.round(mp.k*100)} %</small><b style="font-size:15px">${esc(moonPhaseName(mp))}</b></div>
   </div>
   <h3>Prochaines 24 heures</h3><div class="hours">${hrs.join('')}</div>
   <h3>7 prochains jours</h3><div class="days">${days}</div>
-  <button class="share" data-share="${lat.toFixed(2)},${lon.toFixed(2)}" data-name="${esc(place)}">Partager ce lieu</button>
+  <div class="acts"><button class="share" data-sky="${lat.toFixed(3)},${lon.toFixed(3)}" data-name="${esc(place)}" data-off="${w.utc_offset_seconds??''}">Ciel de cette nuit ici</button><button class="share" data-share="${lat.toFixed(2)},${lon.toFixed(2)}" data-name="${esc(place)}">Partager ce lieu</button></div>
   <div class="note">${lat.toFixed(2)}°, ${lon.toFixed(2)}° · prévisions ${isFrance(lat,lon)?'Météo-France (AROME/ARPEGE) via Open-Meteo':'Open-Meteo'}${aqi!=null||pol?' · air et pollens : CAMS via Open-Meteo':''}</div>`);
  }catch(e){openSheet(`<div class="place">${esc(name||'Ce point')}</div><div class="sub">Météo indisponible pour le moment. Réessayez dans un instant.</div>`)}
 }
@@ -1170,6 +1278,9 @@ $('#globeback').addEventListener('click',()=>{closeMap();flyTo(v2ll(camera.posit
 $('#stylebtn').addEventListener('click',()=>{STY={mix:'carte',carte:'sat',sat:'mix'}[STY];try{localStorage.setItem('globeStyle',STY)}catch(_){}if(styReady)mixU.value=STYMIX[STY];if(frEl)frMix.value=STYMIX[STY];applyLayers();if(typeof applyMapStyle==='function')applyMapStyle();toast('Style : '+STYNAME[STY],2000)});
 $('#stbtn').addEventListener('click',showStations);
 $('#spacebtn').addEventListener('click',showSpace);
+$('#skybtn').addEventListener('click',()=>{if(lastPt)showSky(lastPt.lat,lastPt.lon,lastPt.name,lastPt.off);else{const c=v2ll(camera.position);showSky(c.lat,c.lon)}});
+body.addEventListener('click',e=>{const s=e.target.closest('[data-sky]');if(s){const[la,lo]=s.dataset.sky.split(',').map(Number);showSky(la,lo,s.dataset.name,s.dataset.off===''?null:+s.dataset.off);return}
+ if(e.target.closest('[data-moon]')){closeSheet();if(mapOn&&typeof closeMap==='function')closeMap();lookAtMoon()}});
 loadAurora();setInterval(()=>{if(!document.hidden)loadAurora()},6e5);
 function showStations(){
  const rows=stData.length?[...stData].sort((a,b)=>b.depth-a.depth).map(s=>`<button class="snowrow" data-st="${esc(s.name)}">${esc(s.name)} <span>${s.depth} cm au sol · +${s.next} cm sur 3 j · ${Math.round(s.t)}°</span></button>`).join(''):'<div class="sub">Chargement des stations…</div>';
@@ -1186,7 +1297,7 @@ let lastSun=0;const tmp=new THREE.Vector3(),tmp2=new THREE.Vector3();
 function frame(t){
  requestAnimationFrame(frame);
  if(t-lastSun>1000){lastSun=t;const now=new Date(),s=subsolar(now);sunDir.value.copy(ll2v(s.lat,s.lon));
-  $('#clock').textContent=now.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+now.toLocaleTimeString('fr-FR')}
+  updMoon(now);$('#clock').textContent=now.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+now.toLocaleTimeString('fr-FR')}
  timeU.value=t/1000;
  if(fly)fly(t);
  if(mapOn){return}
