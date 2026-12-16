@@ -553,7 +553,7 @@ const earth=new THREE.Mesh(new THREE.SphereGeometry(1,160,120),new THREE.ShaderM
  vec3 lnd=viv;float snowy=smoothstep(.6,.85,lum);
  float veg=clamp((raw.g-max(raw.r,raw.b))*7.,0.,1.);lnd=mix(lnd,lnd*vec3(.86,1.1,.78),veg*.5);
  float des=clamp((raw.r-raw.b)*2.6-.25,0.,1.)*(1.-veg)*(1.-snowy);lnd=mix(lnd,lnd*vec3(1.1,.98,.82),des*.4);
- lnd=mix(lnd,vec3(.62,.44,.3),smoothstep(1100.,2800.,el)*.3*(1.-snowy)*auxOk);lnd=mix(lnd,lnd*.8+vec3(.1),urb*.18);
+ lnd=mix(lnd,vec3(.62,.44,.3),smoothstep(1100.,2800.,el)*.3*(1.-snowy)*auxOk);lnd=mix(lnd,lnd*.8+vec3(.1),urb*.18);float wat=land*clamp((raw.b-max(raw.r,raw.g))*5.-.12,0.,1.);lnd=mix(lnd,vec3(.06,.46,.74)*(.75+.5*lum),wat*.9);
  vec3 seaC=mix(vec3(.12,.7,.78),vec3(.04,.42,.8),smoothstep(0.,.03,dep));seaC=mix(seaC,vec3(.03,.24,.62),smoothstep(.01,.14,dep));seaC=mix(seaC,vec3(.025,.13,.42),smoothstep(.1,.6,dep));seaC=mix(seaC,vec3(.015,.07,.28),smoothstep(.35,.85,dep));seaC=mix(seaC,viv,.12);
  vec4 st=sstOn>0.?texture2D(sstT,vUv):vec4(0.);float sw=sstOn*st.a*.5;
  vec3 real=mix(lnd,mix(seaC,st.rgb*mix(1.,.55,smoothstep(.1,.6,dep)),sw),sea);
