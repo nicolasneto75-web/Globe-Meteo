@@ -10,7 +10,7 @@
 <title>Météo du globe en direct</title>
 <meta name="claude:search" content="Globe terrestre 3D interactif qui affiche la météo mondiale en direct : jour et nuit, aurores boréales, champ magnétique, nuages, pluie, neige au sol, chutes de neige, températures et vents animés. On fait tourner la Terre, on touche un endroit pour voir sa météo du moment et ses prévisions, ou on cherche une ville. Interface épurée façon app Météo d'iPhone : verre dépoli, fiche à glisser, ciel dynamique, prévisions heure par heure et sur 7 jours.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.0.0/dist/maplibre-gl.css">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#03060d;--ink:#eef4ff;--mute:#9aabc8;--glass:rgba(12,20,38,.72);--glass2:rgba(255,255,255,.07);--line:rgba(170,200,255,.14);--ice:#5ff2ff;--sun:#ffc21a;--rain:#3d8bff;--pink:#ff2d95;
@@ -134,6 +134,10 @@ h3{font-size:14px;color:var(--mute);font-weight:700;margin:18px 0 8px}
 #map{position:fixed;inset:0;z-index:3;display:none;background:#0b1424}
 body.mapmode #map{display:block}body.mapmode #labels{display:none}
 #globeback{display:none}body.mapmode #globeback{display:grid}
+.maplibregl-ctrl-attrib{font-size:10px;background:rgba(0,0,0,.45)!important;color:#bbb!important}.maplibregl-ctrl-bottom-right{margin-bottom:calc(64px + var(--sb))}.maplibregl-ctrl-attrib a{color:#ddd!important}
+.mb3{display:flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:16px;background:rgba(24,28,40,.5);backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);border:.5px solid rgba(255,255,255,.22);box-shadow:0 6px 18px rgba(0,0,0,.3);color:#fff;font-family:var(--sf);white-space:nowrap;pointer-events:none;transition:opacity .4s}
+.mb3 .mbi{width:26px;height:26px}.mb3 div{display:flex;flex-direction:column;line-height:1.1}.mb3 b{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}.mb3 em{font-style:normal;font-size:11px;font-weight:600;color:rgba(255,255,255,.8)}.mb3 span{font-size:10px;font-weight:700;color:#7fd3ff}
+.mb3.named b{font-size:21px}.mb3.named .mbi{width:30px;height:30px}
 .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.45)!important;color:#bbb!important;margin-bottom:calc(64px + var(--sb))!important}
 .leaflet-control-attribution a{color:#ddd!important}
 .mb{transform:translate(-50%,-50%);display:inline-flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;font-family:Manrope,sans-serif;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
@@ -302,7 +306,7 @@ button{font-family:var(--sf);font-weight:600}
  <div id="sheetbody"></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.0.0/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
@@ -1132,12 +1136,28 @@ async function loadFRImagery(tok){
  const z=Math.max(3,Math.min(10,Math.round(Math.log2(W*360/((B.e-B.w)*256)))));
  try{const tr=await buildTerrain(B,W,H,z);if(tok!==hdToken)return;frU.styT.value=tr.tex;frU.auxT.value=tr.aux;frU.auxOk.value=1;frMix.value=STYMIX[STY];frEl={el:tr.el,W,H,B};if(fg.ok)drawFR()}catch(_){}
  setFRDay();
+ esriMosaic(B,W,H,tok).then(t=>{if(t&&tok===hdToken){frRelief=t;setFRDay()}}).catch(()=>{});
  const s=canvasTex(W,H),urls=[];
  for(let d=3;d>=0;d--){const dd=ymd(new Date(Date.now()-d*864e5));urls.push(url('MODIS_Terra_NDSI_Snow_Cover','image/png',dd),url('MODIS_Aqua_NDSI_Snow_Cover','image/png',dd))}
  const imgs=await Promise.all(urls.map(loadImg));if(tok!==hdToken)return;
  for(const i of imgs)if(i)s.x.drawImage(i,0,0,W,H);
  try{const id=s.x.getImageData(0,0,W,H),p=id.data,R4=W*4;await sliced(H,y=>{for(let i=y*R4,e=i+R4;i<e;i+=4){if(p[i+3]>0&&p[i+2]>140&&p[i+2]>=p[i]){const a=p[i+3];p[i]=245;p[i+1]=250;p[i+2]=255;p[i+3]=a*.95}else p[i+3]=0}});
   if(tok!==hdToken)return;s.x.putImageData(id,0,0);s.t.needsUpdate=true;FL.snow.u.tex.value=s.t}catch(_){}
+}
+/* photo satellite haute définition (Esri World Imagery) reprojetée sur la zone HD */
+async function esriMosaic(B,W,H,tok){
+ const z=Math.max(3,Math.min(12,Math.round(Math.log2(W*360/((B.e-B.w)*256))))),n=1<<z;
+ const merc=la=>{la=Math.max(-85.05,Math.min(85.05,la));const v=Math.sin(la*D2R);return(.5-Math.log((1+v)/(1-v))/(4*Math.PI))*n*256};
+ const x0=Math.floor((B.w+180)/360*n),x1=Math.floor((B.e+180)/360*n-1e-9),y0=Math.floor(merc(B.b)/256),y1=Math.floor(merc(B.a)/256);
+ if((x1-x0+1)*(y1-y0+1)>140)return null;
+ const mc=document.createElement('canvas');mc.width=(x1-x0+1)*256;mc.height=(y1-y0+1)*256;const mx=mc.getContext('2d');
+ const jobs=[];for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++)jobs.push(loadImg(`${ESRI}World_Imagery/MapServer/tile/${z}/${ty}/${((tx%n)+n)%n}`).then(i=>{if(i)mx.drawImage(i,(tx-x0)*256,(ty-y0)*256)}));
+ await Promise.all(jobs);if(tok!==hdToken)return null;
+ const c=document.createElement('canvas');c.width=W;c.height=H;const cx=c.getContext('2d');
+ const sx=((B.w+180)/360*n-x0)*256,sw=(B.e-B.w)/360*n*256;
+ for(let y=0;y<H;y++){const la=B.b-(y+.5)/H*(B.b-B.a),my=merc(la)-y0*256;cx.drawImage(mc,sx,Math.max(0,Math.min(mc.height-1,my)),sw,1,0,y,W,1)}
+ try{cx.getImageData(0,0,1,1)}catch(_){return null}
+ const t=new THREE.CanvasTexture(c);t.anisotropy=ANI;return t;
 }
 function setFRDay(){const t=frRelief;if(t){frU.dayT.value=t;frEarth.visible=frOn}}
 function seaAt(la,lo){if(frEl&&frEl.B===FR){const B=frEl.B,x=Math.min(frEl.W-1,Math.max(0,Math.floor((lo-B.w)/(B.e-B.w)*frEl.W))),y=Math.min(frEl.H-1,Math.max(0,Math.floor((B.b-la)/(B.b-B.a)*frEl.H)));return frEl.el[y*frEl.W+x]<0}return isSeaG(la,lo)}
@@ -1205,64 +1225,83 @@ function hdCheck(t){
 }
 async function refreshFR(){if(FR&&!hdLoading){frPtsAt=0;loadHD(FR)}}
 
-/* ---------- zoom jusqu'à la rue (carte façon Plans) ---------- */
-let satLayer=null,terLayer=null;
-let terSty=null;function applyMapStyle(){if(!map)return;document.body.dataset.sty=STY;if(STY==='sat'){map.removeLayer(terLayer)}else{terLayer.addTo(map);if(terSty&&terSty!==STY)terLayer.redraw();terSty=STY;terLayer.setOpacity(STY==='carte'?.9:1)}}
-let map=null,mapOn=false,radarLayer=null,mapBubbles=null,mapRefT=null;
+/* ---------- zoom jusqu'à la rue : carte 3D réaliste (MapLibre, relief en volume, ciel, brume) ---------- */
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-async function radarTiles(){
- try{const j=await fetch('https://api.rainviewer.com/public/weather-maps.json').then(r=>r.json());const f=j.radar.past[j.radar.past.length-1];
-  return L_.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.75,maxNativeZoom:7,maxZoom:19,zIndex:5,attribution:'Radar RainViewer'})}catch(_){return null}
+const ML=window.maplibregl;const L_=window.L;
+let map=null,mapOn=false,mapRefT=null,mapMarkers=[],radarOk=false;
+function skyFor(lat,lon){
+ const up=ll2v(lat,lon).dot(sunDir.value);
+ if(up<-.12)return{'sky-color':'#050a18','horizon-color':'#1a2440','fog-color':'#0d1426','fog-ground-blend':.6,'horizon-fog-blend':.7,'sky-horizon-blend':.8,'atmosphere-blend':.6};
+ if(up<.12)return{'sky-color':'#3a4f86','horizon-color':'#ffb27a','fog-color':'#c9a0a0','fog-ground-blend':.5,'horizon-fog-blend':.6,'sky-horizon-blend':.6,'atmosphere-blend':.8};
+ return{'sky-color':'#4a8fdc','horizon-color':'#d8e9f7','fog-color':'#e4eef8','fog-ground-blend':.35,'horizon-fog-blend':.5,'sky-horizon-blend':.55,'atmosphere-blend':.8};
 }
-const L_=window.L;
+const STYPAINT={mix:{s:.18,c:.08,b:.02},carte:{s:.5,c:.15,b:.04},sat:{s:0,c:0,b:0}};
+function applyMapStyle(){if(!map||!map.isStyleLoaded())return;document.body.dataset.sty=STY;const p=STYPAINT[STY]||STYPAINT.mix;
+ map.setPaintProperty('sat','raster-saturation',p.s);map.setPaintProperty('sat','raster-contrast',p.c);map.setPaintProperty('sat','raster-brightness-min',p.b)}
+async function addRadar(){
+ try{const j=await fetch('https://api.rainviewer.com/public/weather-maps.json').then(r=>r.json());const f=j.radar.past[j.radar.past.length-1];
+  if(map.getSource('radar'))return;
+  map.addSource('radar',{type:'raster',tiles:[`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`],tileSize:256,maxzoom:7,attribution:'Radar RainViewer'});
+  map.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':.7,'raster-fade-duration':400}},'roads');radarOk=true;applyMapLayers()}catch(_){}
+}
 function initMap(){
- if(map||!L_)return;
- map=L_.map('map',{zoomControl:false,attributionControl:true,worldCopyJump:true,minZoom:3,maxZoom:19,zoomSnap:.25});
- satLayer=L_.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,className:'satl',attribution:'Imagerie Esri, Maxar · relief AWS Terrain Tiles'}).addTo(map);
- terLayer=new(terrainLayer())({maxZoom:19,className:'terl',zIndex:2}).addTo(map);applyMapStyle();
- L_.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.8}).addTo(map);
- L_.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18}).addTo(map);
- L_.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',{maxNativeZoom:8,maxZoom:12,minZoom:3,opacity:.55,className:'urbl',zIndex:3}).addTo(map);
- mapBubbles=L_.layerGroup().addTo(map);
- map.on('click',e=>showPoint(e.latlng.lat,((e.latlng.lng+540)%360)-180));
- map.on('moveend',()=>{clearTimeout(mapRefT);mapRefT=setTimeout(mapWeather,600)});
+ if(map||!ML)return;
+ const c=v2ll(camera.position);
+ map=new ML.Map({container:'map',attributionControl:{compact:true},maxPitch:80,minZoom:3,maxZoom:19,center:[c.lon,c.lat],zoom:5,fadeDuration:300,
+  style:{version:8,sources:{
+   sat:{type:'raster',tiles:[ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagerie Esri, Maxar, Earthstar · relief AWS Terrain Tiles'},
+   dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:14,encoding:'terrarium'},
+   demh:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:14,encoding:'terrarium'},
+   roads:{type:'raster',tiles:[ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19},
+   names:{type:'raster',tiles:[ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19}},
+  layers:[
+   {id:'bg',type:'background',paint:{'background-color':'#0b1424'}},
+   {id:'sat',type:'raster',source:'sat',paint:{'raster-fade-duration':350,'raster-saturation':.18,'raster-contrast':.08}},
+   {id:'shade',type:'hillshade',source:'demh',paint:{'hillshade-exaggeration':.35,'hillshade-shadow-color':'rgba(10,16,32,.55)','hillshade-highlight-color':'rgba(255,250,235,.25)','hillshade-accent-color':'rgba(0,0,0,0)'}},
+   {id:'roads',type:'raster',source:'roads',minzoom:6,paint:{'raster-opacity':['interpolate',['linear'],['zoom'],6,.35,12,.7]}},
+   {id:'names',type:'raster',source:'names',paint:{'raster-opacity':.95}}],
+  terrain:{source:'dem',exaggeration:1.35},sky:skyFor(c.lat,c.lon)}});
+ map.on('load',()=>{applyMapStyle();addRadar()});
+ map.on('click',e=>showPoint(e.lngLat.lat,((e.lngLat.lng+540)%360)-180));
+ map.on('moveend',()=>{clearTimeout(mapRefT);mapRefT=setTimeout(mapWeather,600);const m=map.getCenter();try{map.setSky(skyFor(m.lat,m.lng))}catch(_){}});
  map.on('zoomend',()=>{if(mapOn&&map.getZoom()<4.2)closeMap()});
- radarTiles().then(l=>{radarLayer=l;applyMapLayers()});
 }
 let lastMW='';
 async function mapWeather(){
  if(!mapOn)return;
  const b=map.getBounds(),z=map.getZoom(),nx=4,ny=5,lats=[],lons=[];
- const key=`${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${z}`;if(key===lastMW)return;lastMW=key;
+ const key=`${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${z.toFixed(1)}`;if(key===lastMW)return;lastMW=key;
  const names=[];
- /* d'abord les lieux importants visibles, puis des points de remplissage loin d'eux */
  const all=[...CITIES.map(([n,la,lo])=>[n,la,lo,BIG.has(n)?1:2]),...FRCITIES.map(([n,la,lo])=>[n,la,lo,n==='Paris'?1:FRBIG.has(n)?2:3]),...STATIONS.map(([n,la,lo])=>[n,la,lo,3])];
- const seen=new Set(),inV=all.filter(([n,la,lo])=>b.contains([la,lo])&&!seen.has(n)&&seen.add(n)).sort((a,c)=>a[3]-c[3]);
+ const seen=new Set(),inV=all.filter(([n,la,lo])=>b.contains([lo,la])&&!seen.has(n)&&seen.add(n)).sort((a,c)=>a[3]-c[3]);
  const dx=(b.getEast()-b.getWest()),dy=(b.getNorth()-b.getSouth()),minD=Math.min(dx,dy)/5;
  for(const[n,la,lo]of inV){if(names.length>=10)break;if(lats.some((q,k)=>Math.hypot(q-la,(lons[k]-lo)*.7)<minD*.8))continue;lats.push(la);lons.push(lo);names.push(n)}
  const hsh=(a,c)=>{const v=Math.sin(a*127.1+c*311.7)*43758.5453;return v-Math.floor(v)};
- for(let i=0;i<ny;i++)for(let j=0;j<(i%2?nx-1:nx);j++){if(lats.length>=20)break;const fx=(j+(i%2?1:.5)+(hsh(i,j)-.5)*.5)/nx,fy=(i+.5+(hsh(j,i)-.5)*.45)/ny,la=+(b.getSouth()+fy*dy).toFixed(3),lo=+(((b.getWest()+fx*dx)+540)%360-180).toFixed(3);
+ for(let i=0;i<ny;i++)for(let j=0;j<(i%2?nx-1:nx);j++){if(lats.length>=16)break;const fx=(j+(i%2?1:.5)+(hsh(i,j)-.5)*.5)/nx,fy=(i+.5+(hsh(j,i)-.5)*.45)/ny*.8+.2,la=+(b.getSouth()+fy*dy).toFixed(3),lo=+(((b.getWest()+fx*dx)+540)%360-180).toFixed(3);
   if(lats.some((q,k)=>Math.hypot(q-la,(lons[k]-lo)*.7)<minD))continue;lats.push(la);lons.push(lo);names.push('')}
  try{const c=map.getCenter(),fr=isFrance(c.lat,c.lng);
   const [res,sst]=await Promise.all([om(lats,lons,fr?AROME:''),sstFetch(lats,lons)]);
-  if(!mapOn)return;mapBubbles.clearLayers();
+  if(!mapOn)return;for(const m of mapMarkers)m.remove();mapMarkers=[];
   res.forEach((r,i)=>{const cu=r.current,sn=SNOWCODES.has(cu.weather_code)||cu.snowfall>0;
-   const t=cu.temperature_2m,col=tcol(t),dark=(col[0]*.3+col[1]*.59+col[2]*.11)>150,cond=sn?'Neige':cu.weather_code>=95?'Orage':cu.precipitation>0?'Pluie':cu.weather_code===45||cu.weather_code===48?'Brouillard':'',w=sst[i];
-   const html=`<div class="mb ${sn?'snow':''} ${names[i]?'named':''}">${names[i]?`<em>${esc(names[i])}</em>`:''}<b style="background:rgb(${col.map(Math.round)});color:${dark?'#08101e':'#fff'}">${Math.round(t)}°</b>${cond?`<span>${cond}</span>`:''}${!isNaN(w)?`<span class="eau">eau ${Math.round(w)}°</span>`:''}</div>`;
-   L_.marker([lats[i],lons[i]],{icon:L_.divIcon({className:'',html,iconSize:null}),interactive:false}).addTo(mapBubbles)});
+   const t=cu.temperature_2m,cond=sn?'Neige':cu.weather_code>=95?'Orage':cu.precipitation>0?'Pluie':cu.weather_code===45||cu.weather_code===48?'Brouillard':'',w=sst[i];
+   const el=document.createElement('div');el.className=`mb3 ${names[i]?'named':''}`;
+   el.innerHTML=`${wIcon(cu.weather_code,cu.is_day!==0,'mbi')}<div><b>${Math.round(t)}°</b>${names[i]?`<em>${esc(names[i])}</em>`:cond?`<em>${cond}</em>`:''}${!isNaN(w)?`<span>eau ${Math.round(w)}°</span>`:''}</div>`;
+   mapMarkers.push(new ML.Marker({element:el,anchor:'bottom'}).setLngLat([lons[i],lats[i]]).addTo(map))});
+  applyMapLayers();
  }catch(_){}
 }
 function applyMapLayers(){
  if(!map)return;
- if(radarLayer){if(isOn('rain'))radarLayer.addTo(map);else map.removeLayer(radarLayer)}
- if(mapBubbles){if(isOn('cities'))mapBubbles.addTo(map);else map.removeLayer(mapBubbles)}
+ if(radarOk&&map.getLayer('radar'))map.setLayoutProperty('radar','visibility',isOn('rain')?'visible':'none');
+ for(const m of mapMarkers)m.getElement().style.display=isOn('cities')?'':'none';
 }
 function openMap(lat,lon,zoom){
- if(!L_){return}
- initMap();mapOn=true;document.body.classList.add('mapmode');
- map.invalidateSize();map.setView([lat,lon],zoom,{animate:false});
- requestAnimationFrame(()=>{map.invalidateSize();map.flyTo([lat,lon],zoom+1.5,{duration:.8})});
- applyMapLayers();lastMW='';mapWeather();controls.autoRotate=false;
+ if(!ML){return}
+ const first=!map;initMap();mapOn=true;document.body.classList.add('mapmode');
+ const go=()=>{map.resize();map.jumpTo({center:[lon,lat],zoom,pitch:0,bearing:0});map.easeTo({zoom:zoom+2,pitch:62,bearing:-12,duration:1800,easing:t=>1-Math.pow(1-t,3)});lastMW='';mapWeather()};
+ if(first)map.once('load',go);else requestAnimationFrame(go);
+ try{map.setSky(skyFor(lat,lon))}catch(_){}
+ controls.autoRotate=false;
 }
 function closeMap(){
  if(!mapOn)return;mapOn=false;document.body.classList.remove('mapmode');
@@ -1560,7 +1599,7 @@ async function showPoint(lat,lon,name){
  }catch(e){openSheet(`<div class="place">${esc(name||'Ce point')}</div><div class="sub">Météo indisponible pour le moment. Réessayez dans un instant.</div>`)}
 }
 /* vol de caméra : trajet en arc de grand cercle, durée selon la distance, léger recul pour les longs trajets, départ et arrivée tout en douceur */
-function flyTo(lat,lon,dd){if(mapOn){map.flyTo([lat,lon],Math.max(map.getZoom(),dd&&dd<1.2?11:9),{duration:1});return}
+function flyTo(lat,lon,dd){if(mapOn){map.flyTo({center:[lon,lat],zoom:Math.max(map.getZoom(),dd&&dd<1.2?12:10),pitch:60,duration:2200,essential:true});return}
  const d0=camera.position.length(),dist=dd||(frOn&&inFR(lat,lon)?Math.min(d0,1.5):Math.max(1.9,Math.min(d0,2.6))),a=camera.position.clone().normalize(),b=ll2v(lat,lon,1).normalize();
  const ang=Math.acos(Math.max(-1,Math.min(1,a.dot(b)))),dur=Math.min(2800,850+ang/Math.PI*1900+Math.abs(dist-d0)*220),lift=Math.min(.55,ang/Math.PI*1.1)*Math.min(1,Math.max(0,(3.6-Math.max(d0,dist))/1.2));
  const q=new THREE.Quaternion().setFromUnitVectors(a,b),qi=new THREE.Quaternion(),t0=performance.now();controls.autoRotate=false;arK=0;
