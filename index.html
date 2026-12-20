@@ -134,6 +134,7 @@ h3{font-size:14px;color:var(--mute);font-weight:700;margin:18px 0 8px}
 #map{position:fixed;inset:0;z-index:3;display:none;background:#0b1424}
 body.mapmode #map{display:block}body.mapmode #labels{display:none}
 #globeback{display:none}body.mapmode #globeback{display:grid}
+body.mapmode #legend{display:none}
 .maplibregl-ctrl-attrib{font-size:10px;background:rgba(0,0,0,.45)!important;color:#bbb!important}.maplibregl-ctrl-bottom-right{margin-bottom:calc(64px + var(--sb))}.maplibregl-ctrl-attrib a{color:#ddd!important}
 .mb3{display:flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:16px;background:rgba(24,28,40,.5);backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);border:.5px solid rgba(255,255,255,.22);box-shadow:0 6px 18px rgba(0,0,0,.3);color:#fff;font-family:var(--sf);white-space:nowrap;pointer-events:none;transition:opacity .4s}
 .mb3 .mbi{width:26px;height:26px}.mb3 div{display:flex;flex-direction:column;line-height:1.1}.mb3 b{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}.mb3 em{font-style:normal;font-size:11px;font-weight:600;color:rgba(255,255,255,.8)}.mb3 span{font-size:10px;font-weight:700;color:#7fd3ff}
@@ -1242,7 +1243,7 @@ async function addRadar(){
  try{const j=await fetch('https://api.rainviewer.com/public/weather-maps.json').then(r=>r.json());const f=j.radar.past[j.radar.past.length-1];
   if(map.getSource('radar'))return;
   map.addSource('radar',{type:'raster',tiles:[`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`],tileSize:256,maxzoom:7,attribution:'Radar RainViewer'});
-  map.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':.7,'raster-fade-duration':400}},'roads');radarOk=true;applyMapLayers()}catch(_){}
+  map.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':['interpolate',['linear'],['zoom'],4,.7,9,.55,13,.35],'raster-fade-duration':400,'raster-resampling':'linear'}},'water-line');radarOk=true;applyMapLayers()}catch(_){}
 }
 function initMap(){
  if(map||!ML)return;
@@ -1252,14 +1253,25 @@ function initMap(){
    sat:{type:'raster',tiles:[ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagerie Esri, Maxar, Earthstar · relief AWS Terrain Tiles'},
    dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:14,encoding:'terrarium'},
    demh:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:14,encoding:'terrarium'},
-   roads:{type:'raster',tiles:[ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19},
-   names:{type:'raster',tiles:[ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19}},
+   ofm:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'OpenFreeMap © OpenMapTiles, données © OpenStreetMap'}},
+  glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   layers:[
    {id:'bg',type:'background',paint:{'background-color':'#0b1424'}},
    {id:'sat',type:'raster',source:'sat',paint:{'raster-fade-duration':350,'raster-saturation':.18,'raster-contrast':.08}},
-   {id:'shade',type:'hillshade',source:'demh',paint:{'hillshade-exaggeration':.35,'hillshade-shadow-color':'rgba(10,16,32,.55)','hillshade-highlight-color':'rgba(255,250,235,.25)','hillshade-accent-color':'rgba(0,0,0,0)'}},
-   {id:'roads',type:'raster',source:'roads',minzoom:6,paint:{'raster-opacity':['interpolate',['linear'],['zoom'],6,.35,12,.7]}},
-   {id:'names',type:'raster',source:'names',paint:{'raster-opacity':.95}}],
+   {id:'shade',type:'hillshade',source:'demh',paint:{'hillshade-exaggeration':.18,'hillshade-shadow-color':'rgba(10,16,32,.55)','hillshade-highlight-color':'rgba(255,250,235,.25)','hillshade-accent-color':'rgba(0,0,0,0)'}},
+   {id:'water-line',type:'line',source:'ofm','source-layer':'waterway',minzoom:9,paint:{'line-color':'rgba(120,190,255,.45)','line-width':['interpolate',['linear'],['zoom'],9,.6,15,2.5]}},
+   {id:'border',type:'line',source:'ofm','source-layer':'boundary',filter:['<=',['get','admin_level'],4],paint:{'line-color':'rgba(255,255,255,.55)','line-width':['interpolate',['linear'],['zoom'],4,.8,10,1.6],'line-dasharray':[3,2]}},
+   {id:'roads',type:'line',source:'ofm','source-layer':'transportation',minzoom:6,filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor','service'],true,false],layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':['match',['get','class'],['motorway','trunk'],'rgba(255,214,140,.9)','rgba(255,255,255,.75)'],'line-width':['interpolate',['exponential',1.6],['zoom'],6,['match',['get','class'],['motorway','trunk'],1,.3],12,['match',['get','class'],['motorway','trunk'],3,['primary','secondary'],2,.8],17,['match',['get','class'],['motorway','trunk'],10,['primary','secondary'],8,4]],'line-opacity':['interpolate',['linear'],['zoom'],6,.5,10,.8]}},
+   {id:'road-names',type:'symbol',source:'ofm','source-layer':'transportation_name',minzoom:12,layout:{'symbol-placement':'line','text-field':['coalesce',['get','name:fr'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':12,'text-max-angle':30},paint:{'text-color':'#fff','text-halo-color':'rgba(0,0,0,.65)','text-halo-width':1.4,'text-halo-blur':.6}},
+   {id:'water-names',type:'symbol',source:'ofm','source-layer':'water_name',layout:{'text-field':['coalesce',['get','name:fr'],['get','name']],'text-font':['Noto Sans Italic'],'text-size':['interpolate',['linear'],['zoom'],4,11,10,14],'text-letter-spacing':.05},paint:{'text-color':'#bfe4ff','text-halo-color':'rgba(0,0,0,.65)','text-halo-width':1.4,'text-halo-blur':.6}},
+   {id:'places',type:'symbol',source:'ofm','source-layer':'place',filter:['match',['get','class'],['city','town','village','suburb','hamlet'],true,false],
+    layout:{'text-field':['coalesce',['get','name:fr'],['get','name']],'text-font':['match',['get','class'],'city',['literal',['Noto Sans Bold']],['literal',['Noto Sans Regular']]],'symbol-sort-key':['coalesce',['get','rank'],20],
+     'text-size':['interpolate',['linear'],['zoom'],4,['match',['get','class'],'city',13,10],10,['match',['get','class'],'city',20,'town',15,'village',12,11],14,['match',['get','class'],'city',24,'town',19,'village',15,13]],
+     'text-padding':6,'text-variable-anchor':['center','top','bottom'],'text-max-width':8},
+    paint:{'text-color':'#fff','text-halo-color':'rgba(0,0,0,.65)','text-halo-width':1.4,'text-halo-blur':.6,'text-opacity':['interpolate',['linear'],['zoom'],3,1,19,1]},
+    minzoom:3},
+   {id:'countries',type:'symbol',source:'ofm','source-layer':'place',filter:['==',['get','class'],'country'],maxzoom:7,layout:{'text-field':['coalesce',['get','name:fr'],['get','name']],'text-font':['Noto Sans Bold'],'text-size':14,'text-transform':'uppercase','text-letter-spacing':.15},paint:{'text-color':'rgba(255,255,255,.85)','text-halo-color':'rgba(0,0,0,.65)','text-halo-width':1.4,'text-halo-blur':.6}}],
   terrain:{source:'dem',exaggeration:1.35},sky:skyFor(c.lat,c.lon)}});
  map.on('load',()=>{applyMapStyle();addRadar()});
  map.on('click',e=>showPoint(e.lngLat.lat,((e.lngLat.lng+540)%360)-180));
